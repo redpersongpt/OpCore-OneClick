@@ -407,7 +407,7 @@ fn identifies_by_name() {
         ("NVIDIA GeForce GTX 1060 6GB", Nvidia, NvidiaPascal),
         ("GTX 1060", Nvidia, NvidiaPascal),
         ("NVIDIA GeForce GT 710", Nvidia, NvidiaKepler),
-        ("NVIDIA GeForce GT 730", Nvidia, NvidiaKepler),
+        ("NVIDIA GeForce GT 730", Nvidia, GpuFamily::Unknown),
         ("NVIDIA Corporation GF108 [GeForce GT 730]", Nvidia, NvidiaFermi),
         ("NVIDIA Corporation GK208B [GeForce GT 730]", Nvidia, NvidiaKepler),
         ("NVIDIA GeForce GTX 680", Nvidia, NvidiaKepler),
@@ -426,8 +426,8 @@ fn identifies_by_name() {
         ("NVIDIA GeForce GTS 450", Nvidia, NvidiaFermi),
         ("NVIDIA GeForce 210", Nvidia, NvidiaTesla),
         ("NVIDIA GeForce 9800 GT", Nvidia, NvidiaTesla),
-        ("NVIDIA GeForce GT 640", Nvidia, NvidiaKepler),
-        ("NVIDIA GeForce GT 630", Nvidia, NvidiaFermi),
+        ("NVIDIA GeForce GT 640", Nvidia, GpuFamily::Unknown),
+        ("NVIDIA GeForce GT 630", Nvidia, GpuFamily::Unknown),
         ("NVIDIA Quadro K4000", Nvidia, NvidiaKepler),
         ("NVIDIA Quadro K2200", Nvidia, NvidiaMaxwell),
         ("NVIDIA Quadro P2000", Nvidia, NvidiaPascal),
@@ -441,6 +441,10 @@ fn identifies_by_name() {
         ("NVIDIA GeForce GTX 670M", Nvidia, NvidiaFermi),
         ("NVIDIA GeForce GTX 675MX", Nvidia, NvidiaKepler),
         ("NVIDIA GeForce 940MX", Nvidia, NvidiaMaxwell),
+        ("NVIDIA GeForce 910M", Nvidia, NvidiaKepler),
+        ("NVIDIA GeForce 920M", Nvidia, NvidiaKepler),
+        ("NVIDIA GeForce 920MX", Nvidia, NvidiaMaxwell),
+        ("NVIDIA GeForce GTX 860M", Nvidia, GpuFamily::Unknown),
         // Intel
         ("Intel(R) UHD Graphics 630", Intel, IntelCoffeeLake),
         ("UHD 630", Intel, IntelCoffeeLake),
@@ -528,6 +532,23 @@ fn unknown_names_stay_unknown() {
 // ── Support matrix ──────────────────────────────────────────────────────────
 
 #[test]
+fn notebook_rebrands_need_the_chip_or_pci_id() {
+    for (name, a, family_a, b, family_b) in [
+        ("GeForce GTX 860M", "119a", NvidiaKepler, "1392", NvidiaMaxwell),
+        ("GeForce GT 640M LE", "0de9", NvidiaFermi, "0fce", NvidiaKepler),
+        ("GeForce 710A", "1140", NvidiaFermi, "0fec", NvidiaKepler),
+        ("GeForce 710M", "1140", NvidiaFermi, "1295", NvidiaKepler),
+        ("GeForce 810M", "1140", NvidiaFermi, "0fee", NvidiaKepler),
+        ("GeForce 820M", "1140", NvidiaFermi, "0fed", NvidiaKepler),
+        ("GeForce GT 720M", "1140", NvidiaFermi, "1298", NvidiaKepler),
+    ] {
+        assert_eq!(from_name(name).family, GpuFamily::Unknown, "{name}");
+        assert_eq!(from_ids("10de", a, name).family, family_a, "{name} {a}");
+        assert_eq!(from_ids("10de", b, name).family, family_b, "{name} {b}");
+    }
+}
+
+#[test]
 fn nvidia_support_matrix() {
     let kepler = dev("10de", "1287");
     assert_eq!(
@@ -535,7 +556,7 @@ fn nvidia_support_matrix() {
         vec![HighSierra, Mojave, Catalina, BigSur]
     );
     let s = support(&kepler);
-    assert_eq!(s.max_with_root_patch, Some(Tahoe));
+    assert_eq!(s.max_with_root_patch, Some(Sequoia));
     assert_eq!(s.requirement, GpuRequirement::Standard);
 
     let fermi = dev("10de", "0f02");
@@ -934,7 +955,8 @@ fn name_only_support_hints() {
     );
 
     let gt730 = support(&from_name("NVIDIA GeForce GT 730"));
-    assert!(gt730.notes.iter().any(|n| n.contains("0x1287")));
+    assert!(!gt730.display_capable);
+    assert!(gt730.notes.iter().any(|n| n.contains("PCI")));
     assert!(!support(&from_name("NVIDIA Tesla K80")).display_capable);
     assert!(!support(&from_name("AMD Instinct MI50")).display_capable);
 }
@@ -1264,7 +1286,6 @@ fn root_patch_paths_follow_oclp_metal_classes() {
         ("1002", "6798"),
         ("1002", "665c"),
         ("1002", "7300"),
-        ("10de", "1287"),
     ] {
         let s = support(&dev(vendor, device));
         assert_eq!(s.max_with_root_patch, Some(Tahoe), "{vendor}:{device}");
@@ -1273,15 +1294,15 @@ fn root_patch_paths_follow_oclp_metal_classes() {
             "{vendor}:{device}"
         );
     }
+    for device in ["06c0", "1287", "1380", "1c82"] {
+        assert_eq!(support(&dev("10de", device)).max_with_root_patch, Some(Sequoia), "{device}");
+    }
     // Non-Metal classes and natively supported GPUs have no patch path.
     for (vendor, device) in [
         ("8086", "0046"),
         ("8086", "0126"),
         ("1002", "68b8"),
         ("10de", "0622"),
-        ("10de", "06c0"),
-        ("10de", "1380"),
-        ("10de", "1c82"),
         ("8086", "3e9b"),
         ("8086", "1912"),
         ("1002", "67df"),

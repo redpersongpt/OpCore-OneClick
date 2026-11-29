@@ -177,6 +177,10 @@ async fn network_efi_build_and_ocvalidate() {
         serde_json::from_str(include_str!("fixtures/profiles/haswell_i74790k_rx580.json")).unwrap();
     let x58: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/x58_xeon_x5670_rx580.json")).unwrap();
+    let maxwell: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/xeon_e31230v3_gtx750ti.json")).unwrap();
+    let optimus: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/coffee_i78750h_gtx1060_y530.json")).unwrap();
     let mut penryn: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/penryn_q9550_hd4670.json")).unwrap();
     penryn.gpus = haswell
@@ -190,6 +194,8 @@ async fn network_efi_build_and_ocvalidate() {
         ("x58-monterey", &x58, MacOsVersion::Monterey),
         ("x58-ventura", &x58, MacOsVersion::Ventura),
         ("penryn-mojave", &penryn, MacOsVersion::Mojave),
+        ("maxwell-sequoia", &maxwell, MacOsVersion::Sequoia),
+        ("optimus-ventura", &optimus, MacOsVersion::Ventura),
     ] {
         let options = BuildOptions {
             target,

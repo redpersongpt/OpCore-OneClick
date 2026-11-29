@@ -647,7 +647,11 @@ fn display_caveats(profile: &HardwareProfile, version: MacOsVersion, e: &mut Eva
             }
         }
         DisplayPath::RootPatch(i) => {
-            let name = gpu_label(&profile.gpus[i]);
+            let gpu = &profile.gpus[i];
+            let name = gpu_label(gpu);
+            if matches!(gpu.family, GpuFamily::NvidiaFermi | GpuFamily::NvidiaMaxwell | GpuFamily::NvidiaPascal) {
+                e.major.push(("gpu", format!("{name} provides OpenGL only after patching. Apps requiring Metal cannot use this GPU.")));
+            }
             // research-gpu §8: root-patched systems need lowered SIP,
             // AMFIPass and SecureBootModel Disabled; macOS 26 needs OCLP 3.0.
             let oclp = if version == MacOsVersion::Tahoe {

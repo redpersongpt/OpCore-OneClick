@@ -15,7 +15,7 @@ releases:
   13    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=16 ssdts=1
   14    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=16 ssdts=1
   15    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=16 ssdts=1
-  26    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=16 ssdts=1
+  26    unsupported root-patch | err NO_DISPLAY_PATH (recoverable)
 report-notes:
   [warning] platform: Legacy BIOS boot
   [warning] platform: BitLocker and dual boot

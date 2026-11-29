@@ -650,32 +650,22 @@ fn family_support(family: GpuFamily) -> GpuSupport {
             ),
             NOTE_NON_METAL,
         ),
-        NvidiaFermi => note(
-            note(
-                supported(family, HighSierra, Some(HighSierra)),
-                "Fermi cards are non-Metal and stop at macOS 10.13.",
-            ),
-            NOTE_NON_METAL,
-        ),
-        NvidiaKepler => with_root_patch(
-            note(
-                supported(family, HighSierra, Some(BigSur)),
-                "Kepler is native up to macOS 11 Big Sur. The card needs a UEFI GOP VBIOS.",
-            ),
-            "Monterey and newer only through OCLP root patches (Metal 3802; macOS 15 needs MetallibSupportPkg, \
-             macOS 26 needs OCLP 3.0). Not recommended for daily use.",
-        ),
-        NvidiaMaxwell | NvidiaPascal => {
-            let mut s = note(
-                note(
-                    supported(family, HighSierra, Some(HighSierra)),
-                    "Only macOS 10.13.6 (build 17G14042) with NVIDIA Web Driver 387.10.10.10.40.140; set NVRAM \
-                     nvda_drv=1 (7C436110-AB2A-4BBB-A880-FE41995C9F82). Apple never shipped drivers for it.",
-                ),
-                "OCLP's web-driver root patch reaches newer releases with OpenGL only (no Metal); it is \
-                 experimental, many apps break, and it is not offered.",
-            );
-            s.boot_args = vec!["nvda_drv_vrl=1"];
+        NvidiaKepler => {
+            let mut s = supported(family, HighSierra, Some(BigSur));
+            s.max_with_root_patch = Some(MacOsVersion::Sequoia);
+            s.notes.push("Kepler is native through Big Sur and needs a UEFI GOP VBIOS. Monterey through Sequoia require post-install graphics patches. Sequoia also needs matching Metal libraries.".into());
+            s
+        }
+        NvidiaFermi | NvidiaMaxwell | NvidiaPascal => {
+            let mut s = supported(family, HighSierra, Some(HighSierra));
+            s.max_with_root_patch = Some(MacOsVersion::Sequoia);
+            if family == NvidiaFermi {
+                s.notes.push(NOTE_NON_METAL.into());
+            } else {
+                s.boot_args = vec!["nvda_drv_vrl=1"];
+                s.notes.push("High Sierra requires a Web Driver matching the exact macOS build.".into());
+            }
+            s.notes.push("On Big Sur through Sequoia, post-install Web Driver patches provide OpenGL only. Applications requiring Metal cannot use this GPU.".into());
             s
         }
         NvidiaModern => unsupported(family, NOTE_DISABLE),
@@ -691,7 +681,7 @@ fn family_support(family: GpuFamily) -> GpuSupport {
         }
         GpuFamily::Unknown => unsupported(
             family,
-            "The GPU could not be identified; pick its family manually if you know it.",
+            "Enter the PCI vendor and device IDs from the scan or select the chip family in the hardware editor.",
         ),
     }
 }

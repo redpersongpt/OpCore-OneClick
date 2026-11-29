@@ -704,7 +704,7 @@ pub fn apply(ctx: &PlanContext, display: &DisplayPlan, plan: &mut BuildPlan) {
         if amd_dgpu_family(v.family()) {
             apply_amd(ctx, display, v, kext, plan);
         } else if nvidia_family(v.family()) {
-            apply_nvidia(v, plan);
+            apply_nvidia(ctx, v, plan);
         }
     }
 
@@ -1043,7 +1043,22 @@ fn push_agdp_patch(plan: &mut BuildPlan) {
     });
 }
 
-fn apply_nvidia(v: &View, plan: &mut BuildPlan) {
+fn apply_nvidia(ctx: &PlanContext, v: &View, plan: &mut BuildPlan) {
+    if ctx.target != MacOsVersion::HighSierra {
+        if v.usability == Usability::RootPatch
+            && matches!(v.family(), GpuFamily::NvidiaFermi | GpuFamily::NvidiaMaxwell | GpuFamily::NvidiaPascal)
+        {
+            for arg in ["nvda_drv_vrl=1", "ngfxcompat=1", "ngfxgl=1"] {
+                push_arg(plan, arg);
+            }
+            plan.post_install.push(note(
+                NoteLevel::Warning,
+                "Enable NVIDIA OpenGL acceleration",
+                "Apply the NVIDIA Web Drivers root patch and reboot. Metal applications remain unavailable. Reapply the patch after macOS updates.",
+            ));
+        }
+        return;
+    }
     for arg in &v.support.boot_args {
         push_arg(plan, arg);
     }

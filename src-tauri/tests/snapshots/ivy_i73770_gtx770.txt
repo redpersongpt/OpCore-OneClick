@@ -16,7 +16,7 @@ releases:
   13    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=14 ssdts=1
   14    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=14 ssdts=1
   15    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=14 ssdts=1
-  26    expert      root-patch | ok MacPro6,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=14 ssdts=1
+  26    expert      root-patch | ok iMac13,1 (skip) sbm=Disabled csr=00000803 gpu=WhateverGreen kexts=14 ssdts=1
 report-notes:
   [warning] platform: BitLocker and dual boot
 
