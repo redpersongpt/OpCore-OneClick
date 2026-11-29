@@ -3,6 +3,21 @@
 All notable changes to OpCore-OneClick. Versions before 4.0.0 describe the
 earlier Electron app; 4.0.0 moved to Tauri and a new app-data location.
 
+## 6.1.0 — 2026-11-29
+
+### Graphics and laptop input
+
+- Recognize 105 notebook NVIDIA PCI IDs and ask for a chip or PCI ID when a GeForce model name covers different architectures.
+- Offer experimental post-install OpenGL acceleration for Fermi, Maxwell and Pascal on Big Sur through Sequoia. Applications that require Metal remain unavailable on this path.
+- Keep muxless laptop displays on the integrated GPU. Use the same graphics preference in the compatibility report and the EFI planner for multi-card desktops.
+- Identify Linux RMI touchpad transports from the parent driver. Prefer an active touchpad over an unbound firmware device when selecting its driver.
+
+### USB installers
+
+- Read back the complete recovery image and compare its SHA-256 after writing. Existing verified downloads also work.
+- Reject empty boot files and incompatible FAT32 names before erasing the destination. Include empty EFI directories in flash confirmation and readback.
+- Copy the inspected payload on Linux. Windows VHD and Linux FAT32 loop tests check that same-size corruption is reported.
+
 ## 6.0.2 — 2026-11-26
 
 ### Windows USB flash

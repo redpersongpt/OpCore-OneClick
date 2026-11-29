@@ -186,10 +186,13 @@ jobs:
         run: |
           shopt -s nullglob
           files=(*.AppImage *.deb *.exe *.dmg)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "::error::No release artifacts found"
-            exit 1
-          fi
+          for suffix in AppImage deb exe dmg; do
+            matches=(*."$suffix")
+            if [ "${#matches[@]}" -ne 1 ]; then
+              echo "::error::Expected one .$suffix installer, found ${#matches[@]}"
+              exit 1
+            fi
+          done
           sha256sum "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -206,12 +209,10 @@ jobs:
       - name: Create release and upload assets
         run: |
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists, replacing its assets"
+            gh release upload "$RELEASE_TAG" release-artifacts/* --clobber
           else
             channel=--latest
             case "$RELEASE_TAG" in *-*) channel=--prerelease ;; esac
             gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" \
-              --notes-file "$RUNNER_TEMP/release-notes.md" "$channel" \
-              || gh release view "$RELEASE_TAG" > /dev/null
+              --notes-file "$RUNNER_TEMP/release-notes.md" "$channel" release-artifacts/*
           fi
-          gh release upload "$RELEASE_TAG" release-artifacts/* --clobber
