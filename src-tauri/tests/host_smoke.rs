@@ -212,24 +212,74 @@ async fn network_efi_build_and_ocvalidate() {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-async fn check_installer_volume(source: &Path, volume: &Path) -> Result<(), app_lib::error::AppError> {
-    use app_lib::safety::payload::{copy_payload, inspect_efi, read_target, verify_target, EFI_REQUIRED};
+#[cfg(any(target_os = "linux", windows))]
+use app_lib::safety::payload::{self, EfiPayload, PayloadFile, RecoveryPayload, TargetReport};
 
-    for name in EFI_REQUIRED {
+#[cfg(windows)]
+async fn volume_report(root: &Path, efi: &EfiPayload, recovery: &RecoveryPayload, copy: bool) -> Result<TargetReport, app_lib::error::AppError> {
+    if copy {
+        payload::copy_payload(root, efi, Some(recovery), &|_, _, _| {}).await?;
+    }
+    payload::read_target(root, efi, Some(recovery)).await
+}
+
+#[cfg(target_os = "linux")]
+async fn volume_report(root: &Path, efi: &EfiPayload, recovery: &RecoveryPayload, copy: bool) -> Result<TargetReport, app_lib::error::AppError> {
+    use app_lib::safety::flash_plan::LinuxPayloadScript;
+    use std::process::Command;
+
+    let steps = LinuxPayloadScript::new(efi, Some(recovery))?;
+    let mut script = String::from("set -eu\nstep() { :; }\nfail() { echo \"$*\" >&2; exit 3; }\n");
+    if copy {
+        script.push_str(&steps.copy);
+        script.push_str("sync\n");
+    }
+    script.push_str(&steps.readback);
+    let output = Command::new("sh").arg("-c").arg(script).env("MNT", root).output()?;
+    if !output.status.success() {
+        return Err(app_lib::error::AppError::new("SMOKE_FAILED", String::from_utf8_lossy(&output.stderr)));
+    }
+    Ok(payload::parse_script_report(&String::from_utf8_lossy(&output.stdout)))
+}
+
+#[cfg(any(target_os = "linux", windows))]
+async fn check_installer_volume(source: &Path, volume: &Path) -> Result<(), app_lib::error::AppError> {
+    use sha2::{Digest, Sha256};
+    use app_lib::error::AppError;
+
+    for name in payload::EFI_REQUIRED {
         let path = source.join(name);
         std::fs::create_dir_all(path.parent().unwrap())?;
         std::fs::write(path, b"payload")?;
     }
-    let efi = inspect_efi(source)?;
-    copy_payload(volume, &efi, None, &|_, _, _| {}).await?;
-    let read = read_target(volume, &efi, None).await?;
-    verify_target(&efi, None, &read)?;
-    std::fs::write(volume.join("EFI/OC/config.plist"), b"damaged")?;
-    let damaged = read_target(volume, &efi, None).await?;
-    match verify_target(&efi, None, &damaged) {
-        Err(error) if error.code == "VERIFY_FAILED" => Ok(()),
-        _ => Err(app_lib::error::AppError::new("SMOKE_FAILED", "Damaged config passed readback")),
+    std::fs::write(source.join("EFI/OC/._config.plist"), b"metadata")?;
+    std::fs::write(source.join("EFI/OC/test's file.aml"), b"aml")?;
+    let efi = payload::inspect_efi(source)?;
+    let dir = source.join(payload::RECOVERY_DIR_NAME);
+    std::fs::create_dir(&dir)?;
+    let file = |name: &str, content: &[u8]| -> Result<PayloadFile, AppError> {
+        let path = dir.join(name);
+        std::fs::write(&path, content)?;
+        Ok(PayloadFile {
+            rel: format!("{}/{name}", payload::RECOVERY_DIR_NAME),
+            source: path, size: content.len() as u64, sha256: Some(format!("{:x}", Sha256::digest(content))),
+        })
+    };
+    let recovery = RecoveryPayload {
+        dmg: file("BaseSystem.dmg", b"image")?, chunklist: file("BaseSystem.chunklist", b"chunks")?,
+        dir, version: "test".into(), product: String::new(), binding: String::new(),
+    };
+    let read = volume_report(volume, &efi, &recovery, true).await?;
+    payload::verify_target(&efi, Some(&recovery), &read)?;
+    if volume.join("EFI/OC/._config.plist").exists() {
+        return Err(AppError::new("SMOKE_FAILED", "Copied an excluded metadata file"));
+    }
+    let dmg = volume.join(&recovery.dmg.rel);
+    std::fs::write(&dmg, b"IMAGE")?;
+    let damaged = volume_report(volume, &efi, &recovery, false).await?;
+    match payload::verify_target(&efi, Some(&recovery), &damaged) {
+        Err(error) if error.code == "VERIFY_FAILED" && error.message.contains("BaseSystem.dmg") => Ok(()),
+        _ => Err(AppError::new("SMOKE_FAILED", "Damaged recovery image passed readback")),
     }
 }
 

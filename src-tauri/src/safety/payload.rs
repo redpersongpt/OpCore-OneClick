@@ -153,7 +153,7 @@ pub fn resolve_efi_root(path: &Path) -> Result<PathBuf, AppError> {
     Ok(candidate.canonicalize()?)
 }
 
-fn fat_name_allowed(name: &str) -> bool {
+pub(super) fn fat_name_allowed(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ["COM", "LPT"].iter().any(|prefix| stem.strip_prefix(prefix).is_some_and(|n| {
