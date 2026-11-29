@@ -252,9 +252,12 @@ async fn formats_fat32_on_a_temporary_vhd() {
         let numbers = output.stdout.trim().split_once(',').and_then(|(d, p)| Some((d.parse::<u32>().ok()?, p.parse::<u32>().ok()?)))
             .ok_or_else(|| app_lib::error::AppError::new("VHD_SETUP", output.summary()))?;
         let (disk, partition) = numbers;
-        let identity = WindowsIdentity { size_bytes: 128 * 1024 * 1024,
+        let identity = WindowsIdentity {
+            size_bytes: 128 * 1024 * 1024,
+            serial: None,
             model: None,
-            transport: None, serial: None };
+            transport: None,
+        };
         let formatter = format_volume_ps(disk, partition, "OPENCORE", &identity)?;
         let check = format!(
             "$ErrorActionPreference='Stop'\n\

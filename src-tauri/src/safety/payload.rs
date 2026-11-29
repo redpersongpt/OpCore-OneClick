@@ -174,6 +174,9 @@ pub fn inspect_efi(path: &Path) -> Result<EfiPayload, AppError> {
             dirs.push(rel);
             continue;
         }
+        if !file_type.is_file() {
+            return Err(AppError::new("EFI_INVALID", format!("{rel} is not a regular file")));
+        }
         let name = entry.file_name().to_string_lossy();
         if name == ".DS_Store" || name.starts_with("._") {
             continue;
@@ -200,9 +203,7 @@ pub fn inspect_efi(path: &Path) -> Result<EfiPayload, AppError> {
         tree.update(digest.as_bytes());
         tree.update([0]);
         total += file.size;
-        if EFI_REQUIRED.iter().any(|r| r.eq_ignore_ascii_case(&file.rel)) {
-            file.sha256 = Some(digest);
-        }
+        file.sha256 = Some(digest);
     }
     Ok(EfiPayload { root, files, dirs, total_bytes: total, tree_hash: hex_encode(&tree.finalize()) })
 }
@@ -395,7 +396,7 @@ pub struct TargetReport {
     pub dmg_count: Option<usize>,
 }
 
-/// Read back sizes of every payload file and hashes of the critical ones.
+/// Read back sizes of every payload file and hashes of EFI files and the recovery chunklist.
 pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<&RecoveryPayload>) -> Result<TargetReport, AppError> {
     let mut report = TargetReport::default();
     let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
@@ -452,7 +453,7 @@ pub fn parse_script_report(stdout: &str) -> TargetReport {
 }
 
 /// Compare the target with the source: every file present with the same
-/// size, critical files with the same SHA-256, exactly one DMG.
+/// size, EFI files and the chunklist with the same SHA-256, exactly one DMG.
 pub fn verify_target(efi: &EfiPayload, recovery: Option<&RecoveryPayload>, report: &TargetReport) -> Result<(), AppError> {
     let fail = |what: String| {
         AppError::new("VERIFY_FAILED", format!("Verification of the USB drive failed: {what}"))
@@ -624,6 +625,13 @@ pub(crate) mod tests {
 
         let report = read_target(&target.0, &efi, Some(&recovery)).await.unwrap();
         verify_target(&efi, Some(&recovery), &report).unwrap();
+
+        // A damaged driver of the same length must fail verification too.
+        let driver = target.0.join("EFI/OC/Drivers/OpenRuntime.efi");
+        std::fs::write(&driver, b"RUNTIME").unwrap();
+        let report = read_target(&target.0, &efi, Some(&recovery)).await.unwrap();
+        assert_eq!(verify_target(&efi, Some(&recovery), &report).unwrap_err().code, "VERIFY_FAILED");
+        std::fs::write(&driver, b"runtime").unwrap();
 
         // Corrupt a critical file with the same size.
         std::fs::write(target.0.join("EFI/OC/config.plist"), b"<PLIST/>").unwrap();
