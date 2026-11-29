@@ -653,7 +653,7 @@ fn family_support(family: GpuFamily) -> GpuSupport {
         NvidiaKepler => {
             let mut s = supported(family, HighSierra, Some(BigSur));
             s.max_with_root_patch = Some(MacOsVersion::Sequoia);
-            s.notes.push("Kepler is native through Big Sur. Monterey through Sequoia require post-install graphics patches. Sequoia also needs matching Metal libraries.".into());
+            s.notes.push("Kepler is native through Big Sur and needs a UEFI GOP VBIOS. Monterey through Sequoia require post-install graphics patches. Sequoia also needs matching Metal libraries.".into());
             s
         }
         NvidiaFermi | NvidiaMaxwell | NvidiaPascal => {
@@ -681,7 +681,7 @@ fn family_support(family: GpuFamily) -> GpuSupport {
         }
         GpuFamily::Unknown => unsupported(
             family,
-            "The GPU could not be identified; pick its family manually if you know it.",
+            "Enter the PCI vendor and device IDs from the scan or select the chip family in the hardware editor.",
         ),
     }
 }

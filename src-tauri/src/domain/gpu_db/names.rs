@@ -543,6 +543,9 @@ static RE_NV_GT: Lazy<Regex> = Lazy::new(|| re(r"\bgt ?(\d{3,4})( ?(m|mx))?\b"))
 static RE_NV_NVS: Lazy<Regex> = Lazy::new(|| re(r"\bnvs ?(\d{3,4})"));
 static RE_NV_QUADRO: Lazy<Regex> =
     Lazy::new(|| re(r"\bquadro (fx |cx |plex )?([a-z]{0,2})(\d{2,4})"));
+static RE_NV_REBRAND: Lazy<Regex> = Lazy::new(|| {
+    re(r"\b(gtx ?860 ?m|gt ?640 ?m ?le|gt ?720 ?m|geforce (710 ?[am]|8[12]0 ?m))\b")
+});
 static RE_NV_DATACENTER: Lazy<Regex> = Lazy::new(|| re(r"\b(tesla|grid) ([a-z])(\d{1,4})"));
 static RE_NV_PLAIN: Lazy<Regex> = Lazy::new(|| re(r"\bgeforce (\d{3,4})( ?(m|mx))?\b"));
 
@@ -560,6 +563,9 @@ fn nvidia_family(n: &str) -> Option<GpuFamily> {
         return Some(NvidiaTesla);
     }
     if RE_NV_PRE_TESLA_CHIP.is_match(n) {
+        return None;
+    }
+    if RE_NV_REBRAND.is_match(n) {
         return None;
     }
     if n.contains("rtx") {
@@ -637,7 +643,6 @@ fn nvidia_gtx(number: u32, suffix: &str) -> Option<GpuFamily> {
         1600..=1699 | 2000..=2999 => NvidiaModern,
         1000..=1099 => NvidiaPascal,
         900..=999 => NvidiaMaxwell,
-        860 if mobile => return None, // Both GK104 and GM107 shipped as GTX 860M.
         870 | 880 => NvidiaKepler,
         800..=899 => NvidiaMaxwell,
         745 | 750 if !mobile => NvidiaMaxwell,
@@ -654,13 +659,14 @@ fn nvidia_gtx(number: u32, suffix: &str) -> Option<GpuFamily> {
 fn nvidia_gt(number: u32, mobile: bool) -> Option<GpuFamily> {
     Some(match (number, mobile) {
         (1010 | 1030, _) => NvidiaPascal,
+        // Desktop boards under these names shipped with both GF and GK chips.
+        (630 | 640 | 730, false) => return None,
         (610 | 620 | 625 | 630 | 635 | 710 | 720 | 820, true) => NvidiaFermi,
         (640 | 645 | 650 | 730 | 735 | 740 | 745 | 750 | 755, true) => NvidiaKepler,
         (800..=899, true) => NvidiaMaxwell,
-        // GT 710/720/740 are all Kepler; GT 730 is mostly GK208 (a GF108
-        // variant exists), GT 630 mostly GF108, GT 640 mostly GK107.
-        (710 | 720 | 730 | 740 | 635 | 640, false) => NvidiaKepler,
-        (705 | 610 | 620 | 630 | 645, false) => NvidiaFermi,
+        // GT 710/720/740 use Kepler.
+        (710 | 720 | 740 | 635, false) => NvidiaKepler,
+        (705 | 610 | 620 | 645, false) => NvidiaFermi,
         (400..=599, _) => NvidiaFermi,
         (100..=399, _) => NvidiaTesla,
         _ => return None,

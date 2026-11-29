@@ -407,7 +407,7 @@ fn identifies_by_name() {
         ("NVIDIA GeForce GTX 1060 6GB", Nvidia, NvidiaPascal),
         ("GTX 1060", Nvidia, NvidiaPascal),
         ("NVIDIA GeForce GT 710", Nvidia, NvidiaKepler),
-        ("NVIDIA GeForce GT 730", Nvidia, NvidiaKepler),
+        ("NVIDIA GeForce GT 730", Nvidia, GpuFamily::Unknown),
         ("NVIDIA Corporation GF108 [GeForce GT 730]", Nvidia, NvidiaFermi),
         ("NVIDIA Corporation GK208B [GeForce GT 730]", Nvidia, NvidiaKepler),
         ("NVIDIA GeForce GTX 680", Nvidia, NvidiaKepler),
@@ -426,8 +426,8 @@ fn identifies_by_name() {
         ("NVIDIA GeForce GTS 450", Nvidia, NvidiaFermi),
         ("NVIDIA GeForce 210", Nvidia, NvidiaTesla),
         ("NVIDIA GeForce 9800 GT", Nvidia, NvidiaTesla),
-        ("NVIDIA GeForce GT 640", Nvidia, NvidiaKepler),
-        ("NVIDIA GeForce GT 630", Nvidia, NvidiaFermi),
+        ("NVIDIA GeForce GT 640", Nvidia, GpuFamily::Unknown),
+        ("NVIDIA GeForce GT 630", Nvidia, GpuFamily::Unknown),
         ("NVIDIA Quadro K4000", Nvidia, NvidiaKepler),
         ("NVIDIA Quadro K2200", Nvidia, NvidiaMaxwell),
         ("NVIDIA Quadro P2000", Nvidia, NvidiaPascal),
@@ -530,6 +530,23 @@ fn unknown_names_stay_unknown() {
 }
 
 // ── Support matrix ──────────────────────────────────────────────────────────
+
+#[test]
+fn notebook_rebrands_need_the_chip_or_pci_id() {
+    for (name, a, family_a, b, family_b) in [
+        ("GeForce GTX 860M", "119a", NvidiaKepler, "1392", NvidiaMaxwell),
+        ("GeForce GT 640M LE", "0de9", NvidiaFermi, "0fce", NvidiaKepler),
+        ("GeForce 710A", "1140", NvidiaFermi, "0fec", NvidiaKepler),
+        ("GeForce 710M", "1140", NvidiaFermi, "1295", NvidiaKepler),
+        ("GeForce 810M", "1140", NvidiaFermi, "0fee", NvidiaKepler),
+        ("GeForce 820M", "1140", NvidiaFermi, "0fed", NvidiaKepler),
+        ("GeForce GT 720M", "1140", NvidiaFermi, "1298", NvidiaKepler),
+    ] {
+        assert_eq!(from_name(name).family, GpuFamily::Unknown, "{name}");
+        assert_eq!(from_ids("10de", a, name).family, family_a, "{name} {a}");
+        assert_eq!(from_ids("10de", b, name).family, family_b, "{name} {b}");
+    }
+}
 
 #[test]
 fn nvidia_support_matrix() {
@@ -938,7 +955,8 @@ fn name_only_support_hints() {
     );
 
     let gt730 = support(&from_name("NVIDIA GeForce GT 730"));
-    assert!(gt730.notes.iter().any(|n| n.contains("0x1287")));
+    assert!(!gt730.display_capable);
+    assert!(gt730.notes.iter().any(|n| n.contains("PCI")));
     assert!(!support(&from_name("NVIDIA Tesla K80")).display_capable);
     assert!(!support(&from_name("AMD Instinct MI50")).display_capable);
 }

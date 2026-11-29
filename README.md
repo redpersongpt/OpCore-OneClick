@@ -89,8 +89,9 @@ Graphics:
 | AMD RX 6650 XT, RX 6950 XT, RX 6900 XT XTXH | Up to 26 Tahoe through a device-id spoof or NootRX |
 | AMD RX 6700/6750 series (Navi 22) | macOS 12 to 26 Tahoe through NootRX |
 | AMD HD 7000, R7/R9 200/300 and Fury (GCN 1–3) | Up to 12 Monterey |
-| NVIDIA Kepler (GTX 650–780 Ti, GTX Titan, Kepler GT 640/710/720/730) | Up to 11 Big Sur |
-| NVIDIA Maxwell and Pascal (GTX 745–1080 Ti, GT 1030) | 10.13.6 High Sierra only, with NVIDIA's web driver installed after macOS |
+| NVIDIA Kepler (GTX 650–780 Ti, GTX Titan, Kepler GT 640/710/720/730) | Native through Big Sur. Monterey through Sequoia require post-install graphics patches. |
+| NVIDIA Fermi | High Sierra with native drivers. Big Sur through Sequoia offer the experimental OpenGL patch path. |
+| NVIDIA Maxwell and Pascal (GTX 745–1080 Ti, GT 1030) | 10.13.6 High Sierra with a matching Web Driver. Big Sur through Sequoia offer experimental OpenGL acceleration after patching. Apps that require Metal remain unavailable. |
 | AMD RX 6300/6400/6500 (Navi 24), RX 7000, RX 9000; NVIDIA GTX 16 / RTX series | Not supported; disabled so another GPU can drive the display |
 
 Some cards need a device-id spoof that the app adds for you (for example
