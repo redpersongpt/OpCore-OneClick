@@ -210,6 +210,20 @@ pub fn support(gpu: &ProfileGpu) -> GpuSupport {
     s
 }
 
+pub(super) fn display_rank(gpu: &ProfileGpu, support: &GpuSupport) -> u8 {
+    use GpuFamily::*;
+    if support.requirement == GpuRequirement::NootRx {
+        return if weg_spoof_alternative(gpu).is_some() && gpu.pci_path.as_deref().is_some_and(|p| !p.trim().is_empty()) { 1 } else { 2 };
+    }
+    match gpu.family {
+        AmdPolaris | AmdLexa | AmdVega10 | AmdVega20 | AmdNavi10 | AmdNavi12 | AmdNavi14
+        | AmdNavi21 | AmdNavi23 => 0,
+        AmdGcn1 | AmdGcn2 | AmdGcn3 => 1,
+        NvidiaKepler => 3,
+        _ => 4,
+    }
+}
+
 /// Native (no root patch) support of `gpu` on `version`.
 pub fn natively_supported_on(gpu: &ProfileGpu, version: MacOsVersion) -> bool {
     let s = support(gpu);

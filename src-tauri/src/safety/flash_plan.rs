@@ -357,6 +357,10 @@ impl LinuxPayloadScript {
   printf 'SIZE %s %s\nHASH %s %s\n' "$size" "$1" "${digest%% *}" "$1"
 }
 "#);
+        for dir in &efi.dirs {
+            let rel = sh_quote(dir);
+            readback.push_str(&format!("[ ! -d \"$MNT\"/{rel} ] || printf 'DIR %s\\n' {rel}\n"));
+        }
         let mut add_file = |file: &super::payload::PayloadFile, commands: &mut String| {
             let src = sh_quote(&file.source.to_string_lossy());
             let rel = sh_quote(&file.rel);

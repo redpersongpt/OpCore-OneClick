@@ -208,12 +208,16 @@ pub fn inspect_efi(path: &Path) -> Result<EfiPayload, AppError> {
         files.push(PayloadFile { rel, source: entry.path().to_path_buf(), size, sha256: None });
     }
     for required in EFI_REQUIRED {
-        if !files.iter().any(|f| f.rel.eq_ignore_ascii_case(required)) {
-            return Err(AppError::new("EFI_INCOMPLETE", format!("{required} is missing from the EFI folder"))
+        if !files.iter().any(|f| f.size > 0 && f.rel.eq_ignore_ascii_case(required)) {
+            return Err(AppError::new("EFI_INCOMPLETE", format!("{required} is missing or empty in the EFI folder"))
                 .with_suggestion("Rebuild the EFI before flashing."));
         }
     }
     let mut tree = Sha256::new();
+    for dir in &dirs {
+        tree.update(dir.as_bytes());
+        tree.update(b"/\0");
+    }
     let mut total = 0u64;
     for file in &mut files {
         let digest = sha256_file(&file.source)?;
@@ -323,7 +327,7 @@ pub async fn load_payload(efi_source: &Path, recovery_source: Option<&Path>) -> 
 /// Bytes the target volume needs (files plus FAT overhead and slack).
 pub fn required_capacity(efi: &EfiPayload, recovery: Option<&RecoveryPayload>) -> u64 {
     let files = efi.total_bytes + recovery.map(RecoveryPayload::total_bytes).unwrap_or(0);
-    let count = efi.files.len() as u64 + 2;
+    let count = (efi.files.len() + efi.dirs.len()) as u64 + if recovery.is_some() { 3 } else { 0 };
     // Cluster rounding (up to 32 KiB per file) plus 64 MiB for FAT tables.
     files + count * 32 * 1024 + 64 * 1024 * 1024
 }
@@ -426,6 +430,7 @@ pub async fn copy_payload(
 /// What was found on the target volume.
 #[derive(Debug, Default, Clone)]
 pub struct TargetReport {
+    pub dirs: HashSet<String>,
     /// Lower-cased relative path → size.
     pub sizes: HashMap<String, u64>,
     /// Lower-cased relative path → SHA-256.
@@ -437,6 +442,11 @@ pub struct TargetReport {
 /// Read back sizes of every payload file and hashes of the EFI and recovery files.
 pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<&RecoveryPayload>) -> Result<TargetReport, AppError> {
     let mut report = TargetReport::default();
+    for dir in &efi.dirs {
+        if tokio::fs::symlink_metadata(target_path(target_root, dir)).await.is_ok_and(|m| m.is_dir()) {
+            report.dirs.insert(dir.to_lowercase());
+        }
+    }
     let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
     if let Some(recovery) = recovery {
         files.extend(recovery.files());
@@ -473,6 +483,10 @@ pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<
 pub fn parse_script_report(stdout: &str) -> TargetReport {
     let mut report = TargetReport::default();
     for line in stdout.lines() {
+        if let Some(rel) = line.strip_prefix("DIR ") {
+            report.dirs.insert(rel.to_lowercase());
+            continue;
+        }
         let mut parts = line.trim().splitn(3, ' ');
         match (parts.next(), parts.next(), parts.next()) {
             (Some("HASH"), Some(hash), Some(rel)) if hash.len() == 64 => {
@@ -500,6 +514,11 @@ pub fn verify_target(efi: &EfiPayload, recovery: Option<&RecoveryPayload>, repor
     let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
     if let Some(recovery) = recovery {
         files.extend(recovery.files());
+    }
+    for dir in &efi.dirs {
+        if !report.dirs.contains(&dir.to_lowercase()) {
+            return Err(fail(format!("{dir} directory is missing")));
+        }
     }
     for file in files {
         let key = file.rel.to_lowercase();
@@ -617,6 +636,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn empty_required_files_and_changes_to_empty_directories() {
+        let tmp = TempDir::new();
+        make_efi(&tmp.0);
+        let before = inspect_efi(&tmp.0).unwrap();
+        std::fs::create_dir(tmp.0.join("EFI/OC/Empty")).unwrap();
+        assert_ne!(inspect_efi(&tmp.0).unwrap().tree_hash, before.tree_hash);
+        for rel in EFI_REQUIRED {
+            let path = tmp.0.join(rel);
+            let contents = std::fs::read(&path).unwrap();
+            std::fs::write(&path, []).unwrap();
+            assert_eq!(inspect_efi(&tmp.0).unwrap_err().code, "EFI_INCOMPLETE");
+            std::fs::write(path, contents).unwrap();
+        }
+    }
+
+    #[test]
     fn incomplete_or_missing_efi_is_rejected() {
         let tmp = TempDir::new();
         assert_eq!(inspect_efi(&tmp.0).unwrap_err().code, "EFI_NOT_FOUND");
@@ -685,6 +720,12 @@ pub(crate) mod tests {
         let report = read_target(&target.0, &efi, Some(&recovery)).await.unwrap();
         verify_target(&efi, Some(&recovery), &report).unwrap();
 
+        let tools = target.0.join("EFI/OC/Tools");
+        std::fs::remove_dir(&tools).unwrap();
+        let missing = read_target(&target.0, &efi, Some(&recovery)).await.unwrap();
+        assert!(verify_target(&efi, Some(&recovery), &missing).unwrap_err().message.contains("EFI/OC/Tools"));
+        std::fs::create_dir(tools).unwrap();
+
         // A damaged driver of the same length must fail verification too.
         let driver = target.0.join("EFI/OC/Drivers/OpenRuntime.efi");
         std::fs::write(&driver, b"RUNTIME").unwrap();
@@ -720,6 +761,9 @@ pub(crate) mod tests {
         make_efi(&tmp.0);
         let efi = inspect_efi(&tmp.0).unwrap();
         let mut stdout = String::from("STEP verify\n");
+        for dir in &efi.dirs {
+            stdout.push_str(&format!("DIR {dir}\n"));
+        }
         for file in &efi.files {
             if let Some(hash) = &file.sha256 {
                 stdout.push_str(&format!("HASH {hash} {}\n", file.rel));

@@ -750,7 +750,7 @@ fn input(devices: &[InputDevice], laptop: bool) -> ProfileInput {
         .iter()
         .filter(builtin)
         .filter(is_touchpad)
-        .min_by_key(|d| bus_rank(input_bus(&d.bus)))
+        .min_by_key(|d| (d.kind != InputKind::Touchpad, bus_rank(input_bus(&d.bus))))
         .or_else(|| {
             devices
                 .iter()
@@ -1686,6 +1686,21 @@ mod tests {
             vendor: None,
         });
         assert_eq!(build_profile(&hw).input.touchpad_bus, None);
+    }
+
+    #[test]
+    fn bound_touchpad_takes_priority_over_a_firmware_hint() {
+        let actual = InputDevice {
+            name: "Synaptics TouchPad".into(), kind: InputKind::Touchpad, bus: "smbus".into(),
+            hardware_id: None, vendor: Some("synaptics".into()),
+        };
+        let hint = InputDevice {
+            name: "I2C device".into(), kind: InputKind::Other, bus: "i2c".into(),
+            hardware_id: Some("ELAN0662".into()), vendor: Some("elan".into()),
+        };
+        for devices in [[actual.clone(), hint.clone()], [hint, actual]] {
+            assert_eq!(input(&devices, true).touchpad_bus, Some(InputBus::Smbus));
+        }
     }
 
     #[test]

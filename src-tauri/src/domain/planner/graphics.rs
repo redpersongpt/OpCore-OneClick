@@ -437,24 +437,7 @@ fn best<'v, 'a>(candidates: impl Iterator<Item = &'v View<'a>>) -> Option<&'v Vi
 where
     'a: 'v,
 {
-    candidates.min_by_key(|v| (rank(v), v.index))
-}
-
-fn rank(v: &View) -> u8 {
-    use GpuFamily::*;
-    if v.needs_nootrx() {
-        return 2;
-    }
-    if v.weg_alternative().is_some() {
-        return 1;
-    }
-    match v.family() {
-        AmdPolaris | AmdLexa | AmdVega10 | AmdVega20 | AmdNavi10 | AmdNavi12 | AmdNavi14
-        | AmdNavi21 | AmdNavi23 => 0,
-        AmdGcn1 | AmdGcn2 | AmdGcn3 => 1,
-        NvidiaKepler => 3,
-        _ => 4,
-    }
+    candidates.min_by_key(|v| (gpu_db::display_rank(v.gpu, &v.support), v.index))
 }
 
 fn assemble(ctx: &PlanContext, views: &[View], primary: &View, rules: Rules) -> DisplayPlan {

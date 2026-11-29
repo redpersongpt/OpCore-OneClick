@@ -127,6 +127,7 @@ fn display_candidates(profile: &HardwareProfile) -> Vec<usize> {
         (
             g.family == GpuFamily::VirtualDisplay,
             if laptop { !g.is_igpu } else { g.is_igpu },
+            gpu_db::display_rank(g, &gpu_db::support(g)),
             i,
         )
     });
@@ -2108,6 +2109,14 @@ mod tests {
             assess(&unsupported_codec, None).recommended,
             Some(MacOsVersion::Tahoe)
         );
+    }
+
+    #[test]
+    fn patched_display_prefers_kepler_over_an_opengl_only_card() {
+        let pascal = dgpu("10de", "1c82", "GeForce GTX 1050 Ti");
+        let kepler = dgpu("10de", "1287", "GeForce GT 730");
+        let p = desktop(CpuPlatform::Haswell, vec![pascal, kepler]);
+        assert_eq!(display_path(&p, MacOsVersion::Sequoia), DisplayPath::RootPatch(1));
     }
 
     #[test]
