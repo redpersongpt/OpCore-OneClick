@@ -108,29 +108,15 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     let mount_dir = scratch.subdir("mnt")?;
     // SAFETY: getuid/getgid have no preconditions and cannot fail.
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
-    let efi_dir = efi.root.join("EFI");
-    let mut hash_files: Vec<&str> = efi.files.iter().filter(|f| f.sha256.is_some()).map(|f| f.rel.as_str()).collect();
-    let mut recovery_files = Vec::new();
-    if let Some(recovery) = &recovery {
-        for file in recovery.files() {
-            let name = file.rel.rsplit('/').next().unwrap_or(&file.rel);
-            recovery_files.push((file.source.as_path(), name));
-            if file.sha256.is_some() {
-                hash_files.push(file.rel.as_str());
-            }
-        }
-    }
     let script = LinuxFlashScript {
         device: &device,
         expected_size: disk.size_bytes,
         expected_serial: disk.serial_number.as_deref(),
-        efi_dir: &efi_dir,
-        recovery_files,
+        payload: crate::safety::flash_plan::LinuxPayloadScript::new(&efi, recovery.as_ref())?,
         mount_dir: &mount_dir,
         owner_uid: uid,
         owner_gid: gid,
         label: VOLUME_LABEL,
-        hash_files,
     }
     .render()?;
 

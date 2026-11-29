@@ -310,20 +310,77 @@ pub struct LinuxFlashScript<'a> {
     pub device: &'a str,
     pub expected_size: u64,
     pub expected_serial: Option<&'a str>,
-    /// The `EFI` folder to copy (its contents end up in `<volume>/EFI`).
-    pub efi_dir: &'a Path,
-    /// Recovery files: (source, file name), chunklist first.
-    pub recovery_files: Vec<(&'a Path, &'a str)>,
+    pub payload: LinuxPayloadScript,
     pub mount_dir: &'a Path,
     pub owner_uid: u32,
     pub owner_gid: u32,
     pub label: &'a str,
-    /// Relative paths whose SHA-256 is printed after the copy.
-    pub hash_files: Vec<&'a str>,
 }
 
-fn safe_file_name(name: &str) -> bool {
-    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+/// Commands for copying and reading back an inspected payload on a mounted FAT volume.
+#[derive(Debug, Clone)]
+pub struct LinuxPayloadScript {
+    preflight: String,
+    pub copy: String,
+    pub readback: String,
+}
+
+impl LinuxPayloadScript {
+    pub fn new(efi: &super::payload::EfiPayload, recovery: Option<&super::payload::RecoveryPayload>) -> Result<Self, AppError> {
+        use super::payload::{fat_name_allowed, RECOVERY_DIR_NAME};
+
+        let efi_paths = efi.dirs.iter().chain(efi.files.iter().map(|file| &file.rel));
+        for rel in efi_paths {
+            let mut parts = rel.split('/');
+            if parts.next() != Some("EFI") || !parts.all(fat_name_allowed) {
+                return Err(AppError::new("INVALID_PAYLOAD", format!("Unexpected EFI path {rel}")));
+            }
+        }
+        if let Some(payload) = recovery {
+            for file in payload.files() {
+                if !file.rel.split_once('/').is_some_and(|(dir, name)| dir == RECOVERY_DIR_NAME && fat_name_allowed(name)) {
+                    return Err(AppError::new("INVALID_PAYLOAD", format!("Unexpected recovery path {}", file.rel)));
+                }
+            }
+        }
+
+        let mut preflight = String::new();
+        let mut copy = String::from("step copy-efi\n");
+        for dir in &efi.dirs {
+            let rel = sh_quote(dir);
+            copy.push_str(&format!("mkdir -p -- \"$MNT\"/{rel} || fail COPY_FAILED {rel}\n"));
+        }
+        let mut readback = String::from(r#"report_file() {
+  [ -f "$MNT/$1" ] || return 0
+  size=$(stat -c %s -- "$MNT/$1") || fail VERIFY_FAILED "$1"
+  digest=$(sha256sum < "$MNT/$1") || fail VERIFY_FAILED "$1"
+  printf 'SIZE %s %s\nHASH %s %s\n' "$size" "$1" "${digest%% *}" "$1"
+}
+"#);
+        let mut add_file = |file: &super::payload::PayloadFile, commands: &mut String| {
+            let src = sh_quote(&file.source.to_string_lossy());
+            let rel = sh_quote(&file.rel);
+            preflight.push_str(&format!("[ -f {src} ] && [ ! -L {src} ] || fail SOURCE_MISSING {rel}\n"));
+            commands.push_str(&format!("cp -P -- {src} \"$MNT\"/{rel} || fail COPY_FAILED {rel}\n"));
+            readback.push_str(&format!("report_file {rel}\n"));
+        };
+        for file in &efi.files {
+            add_file(file, &mut copy);
+        }
+        if let Some(payload) = recovery {
+            copy.push_str("step copy-recovery\nmkdir -p \"$MNT/com.apple.recovery.boot\" || fail COPY_FAILED com.apple.recovery.boot\n");
+            for file in payload.files() {
+                add_file(file, &mut copy);
+            }
+            readback.push_str(r#"count=0
+for dmg in "$MNT"/com.apple.recovery.boot/*.[dD][mM][gG]; do
+  [ ! -f "$dmg" ] || count=$((count + 1))
+done
+printf 'DMGCOUNT %s\n' "$count"
+"#);
+        }
+        Ok(Self { preflight, copy, readback })
+    }
 }
 
 impl LinuxFlashScript<'_> {
@@ -333,11 +390,6 @@ impl LinuxFlashScript<'_> {
     pub fn render(&self) -> Result<String, AppError> {
         let device = validate_linux_disk(self.device)?;
         let label = validate_fat_label(self.label)?;
-        for (_, name) in &self.recovery_files {
-            if !safe_file_name(name) {
-                return Err(AppError::new("INVALID_PAYLOAD", format!("Unexpected recovery file name {name}")));
-            }
-        }
         let q = |p: &Path| sh_quote(&p.to_string_lossy());
         let serial_check = match self.expected_serial.map(|s| s.split_whitespace().collect::<String>()) {
             Some(serial) if !serial.is_empty() => format!(
@@ -346,35 +398,6 @@ impl LinuxFlashScript<'_> {
             ),
             _ => String::new(),
         };
-        let mut sources = format!("[ -d {} ] || fail SOURCE_MISSING EFI\n", q(self.efi_dir));
-        for (path, _) in &self.recovery_files {
-            sources.push_str(&format!("[ -r {p} ] || fail SOURCE_MISSING {p}\n", p = q(path)));
-        }
-        let recovery_copy = if self.recovery_files.is_empty() {
-            String::new()
-        } else {
-            let mut copy = String::from(
-                "step copy-recovery\nmkdir -p \"$MNT/com.apple.recovery.boot\" || fail COPY_FAILED com.apple.recovery.boot\n",
-            );
-            for (path, name) in &self.recovery_files {
-                copy.push_str(&format!(
-                    "cp {src} \"$MNT/com.apple.recovery.boot/{name}\" || fail COPY_FAILED {name}\n",
-                    src = q(path)
-                ));
-            }
-            copy
-        };
-        let hash_lines: String = self
-            .hash_files
-            .iter()
-            .map(|rel| {
-                let rel_q = sh_quote(rel);
-                format!(
-                    "if [ -f \"$MNT\"/{rel_q} ]; then echo \"HASH $(sha256sum < \"$MNT\"/{rel_q} | cut -d' ' -f1) \"{rel_q}; fi\n"
-                )
-            })
-            .collect();
-
         Ok(format!(
             r#"set -u
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -400,7 +423,7 @@ release() {{
 }}
 
 step prepare
-for tool in lsblk findmnt wipefs blockdev mount umount sha256sum stat find; do
+for tool in lsblk findmnt wipefs blockdev mount umount sha256sum stat; do
   command -v "$tool" >/dev/null 2>&1 || fail TOOL_MISSING "$tool"
 done
 MKFS=
@@ -469,10 +492,7 @@ release "$PART" || fail UNMOUNT_FAILED "$PART"
 mount -t vfat -o "uid={uid},gid={gid},umask=022,flush" "$PART" "$MNT" || fail MOUNT_FAILED
 MOUNTED=1
 
-step copy-efi
-cp -R {efi} "$MNT/EFI" || fail COPY_FAILED EFI
-{recovery_copy}
-step verify
+{copy}step verify
 sync
 umount "$MNT" || fail UNMOUNT_FAILED "$MNT"
 MOUNTED=
@@ -481,11 +501,7 @@ release "$PART" || fail UNMOUNT_FAILED "$PART"
 blockdev --flushbufs "$PART" 2>/dev/null || true
 mount -t vfat -o ro "$PART" "$MNT" || fail MOUNT_FAILED
 MOUNTED=1
-{hash_lines}(cd "$MNT" && find . -type f -exec stat -c 'SIZE %s %n' {{}} + | sed 's#^\(SIZE [0-9]*\) \./#\1 #')
-if [ -d "$MNT/com.apple.recovery.boot" ]; then
-  echo "DMGCOUNT $(ls "$MNT/com.apple.recovery.boot" | grep -ci '\.dmg$')"
-fi
-umount "$MNT" || fail UNMOUNT_FAILED "$MNT"
+{readback}umount "$MNT" || fail UNMOUNT_FAILED "$MNT"
 MOUNTED=
 release "$PART" || true
 sync
@@ -498,13 +514,12 @@ step complete
             mnt = q(self.mount_dir),
             size = self.expected_size,
             serial_check = serial_check,
-            sources = sources,
+            sources = self.payload.preflight,
             label = label,
             uid = self.owner_uid,
             gid = self.owner_gid,
-            efi = q(self.efi_dir),
-            recovery_copy = recovery_copy,
-            hash_lines = hash_lines,
+            copy = self.payload.copy,
+            readback = self.payload.readback,
         ))
     }
 }
@@ -707,21 +722,30 @@ mod tests {
         assert!((FlashPhase::CopyRecovery.overall(2.0, true) - 0.92).abs() < 1e-9);
     }
 
+    fn linux_payload(recovery: bool) -> LinuxPayloadScript {
+        use crate::safety::payload::{inspect_efi, inspect_recovery, tests::{make_efi, make_recovery, TempDir}};
+
+        let tmp = TempDir::new();
+        let source = tmp.0.join("user's files");
+        make_efi(&source);
+        let efi = inspect_efi(&source).unwrap();
+        let recovery = recovery.then(|| {
+            make_recovery(&source);
+            inspect_recovery(&source).unwrap()
+        });
+        LinuxPayloadScript::new(&efi, recovery.as_ref()).unwrap()
+    }
+
     fn script() -> String {
         LinuxFlashScript {
             device: "/dev/sdb",
             expected_size: 30_752_000_000,
             expected_serial: Some("4C53 0001"),
-            efi_dir: Path::new("/home/me/.local/share/app/builds/b1/EFI"),
-            recovery_files: vec![
-                (Path::new("/home/me/rec's/BaseSystem.chunklist"), "BaseSystem.chunklist"),
-                (Path::new("/home/me/rec's/BaseSystem.dmg"), "BaseSystem.dmg"),
-            ],
+            payload: linux_payload(true),
             mount_dir: Path::new("/tmp/opcore-x/mnt"),
             owner_uid: 1000,
             owner_gid: 1000,
             label: "OPENCORE",
-            hash_files: vec!["EFI/BOOT/BOOTx64.efi", "EFI/OC/config.plist"],
         }
         .render()
         .unwrap()
@@ -751,12 +775,12 @@ mod tests {
         assert!(s.contains("printf 'label: gpt\\n,,U\\n' | sfdisk --wipe always \"$DEV\""));
         assert!(s.contains("\"$MKFS\" -F 32 -n OPENCORE \"$PART\""));
         assert!(s.contains("mount -t vfat -o \"uid=1000,gid=1000,umask=022,flush\" \"$PART\" \"$MNT\""));
-        assert!(s.contains("cp -R '/home/me/.local/share/app/builds/b1/EFI' \"$MNT/EFI\""));
-        // Paths with quotes are shell-quoted, chunklist copied before the DMG.
-        let chunklist = s.find(r"cp '/home/me/rec'\''s/BaseSystem.chunklist'").unwrap();
-        let dmg = s.find(r"cp '/home/me/rec'\''s/BaseSystem.dmg'").unwrap();
-        assert!(chunklist < dmg);
-        assert!(s.contains("echo \"HASH $(sha256sum < \"$MNT\"/'EFI/BOOT/BOOTx64.efi' | cut -d' ' -f1) \"'EFI/BOOT/BOOTx64.efi'"));
+        assert!(s.contains("cp -P -- "));
+        assert!(s.contains(r"user'\''s files"));
+        let copy = s.split_once("step copy-recovery").unwrap().1;
+        assert!(copy.find("BaseSystem.chunklist").unwrap() < copy.find("BaseSystem.dmg").unwrap());
+        assert!(s.contains("report_file 'EFI/BOOT/BOOTx64.efi'"));
+        assert!(s.contains("report_file 'com.apple.recovery.boot/BaseSystem.dmg'"));
         assert!(s.contains("mount -t vfat -o ro \"$PART\" \"$MNT\""));
         // Read-back happens on a fresh mount with every other mount released.
         let remount = s.find("mount -t vfat -o ro").unwrap();
@@ -776,26 +800,36 @@ mod tests {
     }
 
     #[test]
-    fn linux_script_refuses_partitions_and_odd_names() {
+    fn linux_commands_require_paths_inside_the_payload() {
+        use crate::safety::payload::{inspect_efi, inspect_recovery, tests::{make_efi, make_recovery, TempDir}};
+        let tmp = TempDir::new();
+        make_efi(&tmp.0);
+        make_recovery(&tmp.0);
+        let mut efi = inspect_efi(&tmp.0).unwrap();
+        let mut recovery = inspect_recovery(&tmp.0).unwrap();
+        recovery.dmg.rel = "com.apple.recovery.boot/../wrong".into();
+        assert_eq!(LinuxPayloadScript::new(&efi, Some(&recovery)).unwrap_err().code, "INVALID_PAYLOAD");
+        efi.dirs.push("EFI/../wrong".into());
+        assert_eq!(LinuxPayloadScript::new(&efi, None).unwrap_err().code, "INVALID_PAYLOAD");
+    }
+
+    #[test]
+    fn linux_script_refuses_partitions() {
         let mut params = LinuxFlashScript {
             device: "/dev/sdb1",
             expected_size: 1,
             expected_serial: None,
-            efi_dir: Path::new("/x/EFI"),
-            recovery_files: vec![],
+            payload: linux_payload(false),
             mount_dir: Path::new("/tmp/m"),
             owner_uid: 0,
             owner_gid: 0,
             label: "OPENCORE",
-            hash_files: vec![],
         };
         assert_eq!(params.render().unwrap_err().code, "INVALID_DEVICE");
         params.device = "/dev/sdb";
         let s = params.render().unwrap();
         assert!(!s.contains("SERIAL="));
         assert!(!s.contains("step copy-recovery"));
-        params.recovery_files = vec![(Path::new("/x/a.dmg"), "a b.dmg")];
-        assert_eq!(params.render().unwrap_err().code, "INVALID_PAYLOAD");
     }
 
     #[test]

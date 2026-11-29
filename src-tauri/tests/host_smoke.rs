@@ -218,6 +218,101 @@ async fn network_efi_build_and_ocvalidate() {
     }
 }
 
+#[cfg(any(target_os = "linux", windows))]
+use app_lib::safety::payload::{self, EfiPayload, PayloadFile, RecoveryPayload, TargetReport};
+
+#[cfg(windows)]
+async fn volume_report(root: &Path, efi: &EfiPayload, recovery: &RecoveryPayload, copy: bool) -> Result<TargetReport, app_lib::error::AppError> {
+    if copy {
+        payload::copy_payload(root, efi, Some(recovery), &|_, _, _| {}).await?;
+    }
+    payload::read_target(root, efi, Some(recovery)).await
+}
+
+#[cfg(target_os = "linux")]
+async fn volume_report(root: &Path, efi: &EfiPayload, recovery: &RecoveryPayload, copy: bool) -> Result<TargetReport, app_lib::error::AppError> {
+    use app_lib::safety::flash_plan::LinuxPayloadScript;
+    use std::process::Command;
+
+    let steps = LinuxPayloadScript::new(efi, Some(recovery))?;
+    let mut script = String::from("set -eu\nstep() { :; }\nfail() { echo \"$*\" >&2; exit 3; }\n");
+    if copy {
+        script.push_str(&steps.copy);
+        script.push_str("sync\n");
+    }
+    script.push_str(&steps.readback);
+    let output = Command::new("sh").arg("-c").arg(script).env("MNT", root).output()?;
+    if !output.status.success() {
+        return Err(app_lib::error::AppError::new("SMOKE_FAILED", String::from_utf8_lossy(&output.stderr)));
+    }
+    Ok(payload::parse_script_report(&String::from_utf8_lossy(&output.stdout)))
+}
+
+#[cfg(any(target_os = "linux", windows))]
+async fn check_installer_volume(source: &Path, volume: &Path) -> Result<(), app_lib::error::AppError> {
+    use sha2::{Digest, Sha256};
+    use app_lib::error::AppError;
+
+    for name in payload::EFI_REQUIRED {
+        let path = source.join(name);
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        std::fs::write(path, b"payload")?;
+    }
+    std::fs::write(source.join("EFI/OC/._config.plist"), b"metadata")?;
+    std::fs::write(source.join("EFI/OC/test's file.aml"), b"aml")?;
+    let efi = payload::inspect_efi(source)?;
+    let dir = source.join(payload::RECOVERY_DIR_NAME);
+    std::fs::create_dir(&dir)?;
+    let file = |name: &str, content: &[u8]| -> Result<PayloadFile, AppError> {
+        let path = dir.join(name);
+        std::fs::write(&path, content)?;
+        Ok(PayloadFile {
+            rel: format!("{}/{name}", payload::RECOVERY_DIR_NAME),
+            source: path, size: content.len() as u64, sha256: Some(format!("{:x}", Sha256::digest(content))),
+        })
+    };
+    let recovery = RecoveryPayload {
+        dmg: file("BaseSystem.dmg", b"image")?, chunklist: file("BaseSystem.chunklist", b"chunks")?,
+        dir, version: "test".into(), product: String::new(), binding: String::new(),
+    };
+    let read = volume_report(volume, &efi, &recovery, true).await?;
+    payload::verify_target(&efi, Some(&recovery), &read)?;
+    if volume.join("EFI/OC/._config.plist").exists() {
+        return Err(AppError::new("SMOKE_FAILED", "Copied an excluded metadata file"));
+    }
+    let dmg = volume.join(&recovery.dmg.rel);
+    std::fs::write(&dmg, b"IMAGE")?;
+    let damaged = volume_report(volume, &efi, &recovery, false).await?;
+    match payload::verify_target(&efi, Some(&recovery), &damaged) {
+        Err(error) if error.code == "VERIFY_FAILED" && error.message.contains("BaseSystem.dmg") => Ok(()),
+        _ => Err(AppError::new("SMOKE_FAILED", "Damaged recovery image passed readback")),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "mounts a temporary FAT32 image with sudo"]
+async fn checks_payload_on_a_fat32_loop_mount() {
+    use std::os::unix::fs::MetadataExt;
+    use std::process::Command;
+
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let mount = dir.join("mount");
+    std::fs::create_dir(&mount).unwrap();
+    let image = dir.join("installer.img");
+    std::fs::File::create_new(&image).unwrap().set_len(128 << 20).unwrap();
+    assert!(Command::new("mkfs.fat").args(["-F", "32"]).arg(&image).status().unwrap().success());
+    let owner = std::fs::metadata(&dir).unwrap();
+    let options = format!("loop,nodev,nosuid,noexec,uid={},gid={}", owner.uid(), owner.gid());
+    assert!(Command::new("sudo").args(["-n", "mount", "-t", "vfat", "-o", &options])
+        .arg(&image).arg(&mount).status().unwrap().success());
+    let result = check_installer_volume(&dir.join("source"), &mount).await;
+    assert!(Command::new("sudo").args(["-n", "umount"]).arg(&mount).status().unwrap().success());
+    std::fs::remove_dir_all(dir).unwrap();
+    result.unwrap();
+}
+
 #[cfg(windows)]
 #[tokio::test]
 #[ignore = "formats a partition inside a temporary virtual disk"]
@@ -249,7 +344,7 @@ async fn formats_fat32_on_a_temporary_vhd() {
          $disk = Mount-DiskImage -ImagePath {image} -PassThru | Get-Disk\n\
          if ($disk.IsBoot -or $disk.IsSystem -or $disk.Size -ne 128MB) {{ throw 'Unexpected test disk' }}\n\
          Initialize-Disk -InputObject $disk -PartitionStyle GPT\n\
-         $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize\n\
+         $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter\n\
          Write-Output ($disk.Number.ToString() + ',' + $p.PartitionNumber.ToString())",
         script = ps_quote(&script.to_string_lossy()),
     );
@@ -270,11 +365,21 @@ async fn formats_fat32_on_a_temporary_vhd() {
              $imageDisk = Get-DiskImage -ImagePath {image} | Get-Disk\n\
              if ($imageDisk.Number -ne {disk}) {{ throw 'Test disk changed' }}\n\
              {formatter}\n\
-             $volume = Get-DiskImage -ImagePath {image} | Get-Disk | Get-Partition | Get-Volume\n\
-             if (-not ($volume | Where-Object {{ $_.FileSystem -eq 'FAT32' -and $_.FileSystemLabel -eq 'OPENCORE' }})) {{ throw 'Unexpected filesystem' }}"
+             $p = Get-DiskImage -ImagePath {image} | Get-Disk | Get-Partition | Where-Object {{ $_.PartitionNumber -eq {partition} }}\n\
+             $v = $p | Get-Volume\n\
+             if ($v.FileSystem -ne 'FAT32' -or $v.FileSystemLabel -ne 'OPENCORE' -or $v.DriveLetter -notmatch '^[A-Za-z]$') {{ throw 'Unexpected test volume' }}\n\
+             Write-Output ('TEST_DRIVE:' + $v.DriveLetter)"
         );
         let output = powershell(&check, timeout).await?.ensure_success("Checking FAT32 volume")?;
-        Ok::<_, app_lib::error::AppError>(parse_format_volume_result(&output.stdout))
+        let format_result = parse_format_volume_result(&output.stdout);
+        if format_result != FormatVolumeResult::Ok {
+            return Err(app_lib::error::AppError::new("VHD_FORMAT", format!("{format_result:?}")));
+        }
+        let drive = output.stdout.lines().find_map(|line| line.trim().strip_prefix("TEST_DRIVE:"))
+            .filter(|v| v.len() == 1 && v.as_bytes()[0].is_ascii_alphabetic())
+            .ok_or_else(|| app_lib::error::AppError::new("VHD_SETUP", "Missing test drive letter"))?;
+        let volume = PathBuf::from(format!("{drive}:\\"));
+        check_installer_volume(&dir.join("source"), &volume).await
     }.await;
     let cleanup = format!("if ((Get-DiskImage -ImagePath {image} -ErrorAction SilentlyContinue).Attached) {{ Dismount-DiskImage -ImagePath {image} -ErrorAction Stop }}");
     powershell(&cleanup, timeout)
@@ -283,5 +388,5 @@ async fn formats_fat32_on_a_temporary_vhd() {
         .ensure_success("Unmounting test VHD")
         .unwrap();
     std::fs::remove_dir_all(dir).unwrap();
-    assert_eq!(result.unwrap(), FormatVolumeResult::Ok);
+    result.unwrap();
 }
