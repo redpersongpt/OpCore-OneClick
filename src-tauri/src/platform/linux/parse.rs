@@ -149,6 +149,8 @@ pub struct ProcInputDevice {
     pub props: u64,
     /// `B: EV=` bitmap.
     pub ev: u64,
+    /// Legacy finger-contact capabilities from the multiword KEY bitmap.
+    pub finger_contact: bool,
 }
 
 pub const BUS_USB: u16 = 0x03;
@@ -156,6 +158,13 @@ pub const BUS_BLUETOOTH: u16 = 0x05;
 pub const BUS_I8042: u16 = 0x11;
 pub const BUS_I2C: u16 = 0x18;
 pub const BUS_RMI: u16 = 0x1d;
+
+fn key_bit(words: &str, code: usize) -> bool {
+    let width = usize::BITS as usize;
+    words.split_whitespace().rev().nth(code / width)
+        .and_then(|word| usize::from_str_radix(word, 16).ok())
+        .is_some_and(|word| word & (1 << (code % width)) != 0)
+}
 
 pub fn parse_input_devices(text: &str) -> Vec<ProcInputDevice> {
     let mut out = Vec::new();
@@ -208,6 +217,7 @@ pub fn parse_input_devices(text: &str) -> Vec<ProcInputDevice> {
                     let low = value.split_whitespace().last().unwrap_or("0");
                     let bits = u64::from_str_radix(low, 16).unwrap_or(0);
                     match key {
+                        "KEY" => device.finger_contact = key_bit(value, 0x145) && key_bit(value, 0x14a),
                         "PROP" => device.props = bits,
                         "EV" => device.ev = bits,
                         _ => {}

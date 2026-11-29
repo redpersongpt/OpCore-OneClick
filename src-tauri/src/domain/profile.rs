@@ -739,7 +739,9 @@ fn input(devices: &[InputDevice], laptop: bool) -> ProfileInput {
         })
         .unwrap_or_default();
     let is_touchpad = |d: &&InputDevice| {
-        d.kind == InputKind::Touchpad
+        // The planner has no SPI transport. An RMI sensor without its parent
+        // driver also lacks the information needed to choose an I2C/SMBus kext.
+        (d.kind == InputKind::Touchpad && !matches!(d.bus.as_str(), "spi" | "rmi"))
             || (d.kind == InputKind::Other
                 && d.bus == "i2c"
                 && d.hardware_id.as_deref().is_some_and(is_touchpad_hid))
@@ -1684,6 +1686,18 @@ mod tests {
             vendor: None,
         });
         assert_eq!(build_profile(&hw).input.touchpad_bus, None);
+    }
+
+    #[test]
+    fn unsupported_touchpad_transports_do_not_choose_a_driver() {
+        for bus in ["rmi", "spi"] {
+            let device = InputDevice {
+                name: "Touchpad".into(), kind: InputKind::Touchpad, bus: bus.into(),
+                hardware_id: None, vendor: Some("synaptics".into()),
+            };
+            let profile = input(&[device], true);
+            assert!(profile.touchpad_bus.is_none() && profile.touchpad_vendor.is_none());
+        }
     }
 
     #[test]

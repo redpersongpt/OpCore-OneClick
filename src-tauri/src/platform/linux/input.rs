@@ -13,6 +13,7 @@ use super::sysfs::SysRoot;
 
 const PROP_DIRECT: u64 = 1 << 1;
 const PROP_BUTTONPAD: u64 = 1 << 2;
+const PROP_TOPBUTTONPAD: u64 = 1 << 4;
 const EV_REP: u64 = 1 << 20;
 
 pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
@@ -24,7 +25,7 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
         let bus = match device.bus {
             BUS_I8042 => "ps2",
             BUS_I2C => "i2c",
-            BUS_RMI => "smbus",
+            BUS_RMI => rmi_transport(sys, &device.sysfs),
             BUS_USB => "usb",
             BUS_BLUETOOTH => "bluetooth",
             _ => continue,
@@ -38,7 +39,7 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
             "ps2" => serio_hardware_id(sys, &device.phys),
             _ => None,
         };
-        if out.iter().any(|d| d.name == device.name && d.kind == kind) {
+        if out.iter().any(|d| d.name == device.name && d.kind == kind && d.bus == bus && d.hardware_id == hardware_id) {
             continue;
         }
         // An I2C HID device registers one input device per collection
@@ -53,8 +54,19 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
             }
             continue;
         }
+        let vendor = input_vendor(hardware_id.as_deref(), &device.name).or_else(|| {
+            if !matches!(device.bus, BUS_RMI | BUS_I2C | BUS_USB) {
+                return None;
+            }
+            match device.vendor {
+                0x06cb => Some("synaptics".into()),
+                0x04f3 => Some("elan".into()),
+                0x044e => Some("alps".into()),
+                _ => None,
+            }
+        });
         out.push(InputDevice {
-            vendor: input_vendor(hardware_id.as_deref(), &device.name),
+            vendor,
             name: device.name,
             kind,
             bus: bus.into(),
@@ -92,6 +104,22 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
     out
 }
 
+/// RMI is a protocol. Its parent driver identifies the physical transport.
+fn rmi_transport(sys: &SysRoot, path: &str) -> &'static str {
+    let Some(device) = path.strip_prefix("/devices/") else { return "rmi" };
+    for parent in std::path::Path::new(device).ancestors() {
+        let link = format!("/sys/devices/{}/driver", parent.display());
+        match sys.link_name(&link).as_deref() {
+            Some("rmi4_smbus") => return "smbus",
+            Some("rmi4_i2c" | "i2c_hid_acpi" | "i2c_hid") => return "i2c",
+            Some("usbhid") => return "usb",
+            Some("rmi4_spi") => return "spi",
+            _ => {}
+        }
+    }
+    "rmi"
+}
+
 fn classify(device: &ProcInputDevice) -> InputKind {
     let name = device.name.to_ascii_lowercase();
     let has = |needle: &str| name.contains(needle);
@@ -99,11 +127,13 @@ fn classify(device: &ProcInputDevice) -> InputKind {
         || has("trackpad")
         || has("touch pad")
         || has("glidepoint")
-        || device.props & PROP_BUTTONPAD != 0
+        || device.props & (PROP_BUTTONPAD | PROP_TOPBUTTONPAD) != 0
     {
         InputKind::Touchpad
     } else if has("touchscreen") || has("touch screen") || device.props & PROP_DIRECT != 0 {
         InputKind::Touchscreen
+    } else if device.finger_contact {
+        InputKind::Touchpad
     } else if has("mouse")
         || has("trackpoint")
         || device.handlers.iter().any(|h| h.starts_with("mouse"))
@@ -267,6 +297,32 @@ B: EV=3
                 (InputKind::Other, "i2c", Some("SYNA7DB5"), Some("synaptics")),
             ]
         );
+    }
+
+    #[test]
+    fn rmi_devices_follow_the_transport_driver() {
+        for (driver, bus) in [("rmi4_smbus", "smbus"), ("rmi4_i2c", "i2c"), ("usbhid", "usb"), ("rmi4_spi", "spi"), ("rmi4", "rmi")] {
+            let t = Tree::new("input-rmi");
+            t.link("/sys/devices/controller/client/driver", &format!("/sys/bus/i2c/drivers/{driver}"));
+            t.file("/proc/bus/input/devices", "I: Bus=001d Vendor=06cb Product=0001 Version=0000\nN: Name=\"Generic touchpad\"\nS: Sysfs=/devices/controller/client/rmi4-00/input/input6\n");
+            let devices = collect(&SysRoot::new(&t.root));
+            assert_eq!(devices[0].bus, bus, "{driver}");
+            assert_eq!(devices[0].vendor.as_deref(), Some("synaptics"));
+        }
+    }
+
+    #[test]
+    fn unnamed_contact_devices_use_kernel_capabilities() {
+        let width = usize::BITS as usize;
+        let mut key = vec![0usize; 0x14a / width + 1];
+        for code in [0x145, 0x14a] {
+            key[code / width] |= 1 << (code % width);
+        }
+        let key = key.iter().rev().map(|word| format!("{word:x}")).collect::<Vec<_>>().join(" ");
+        for (props, keys, kind) in [(0, key.as_str(), InputKind::Touchpad), (2, &key, InputKind::Touchscreen), (16, "0", InputKind::Touchpad)] {
+            let text = format!("I: Bus=0018 Vendor=06cb Product=0001 Version=0000\nB: KEY={keys}\nB: PROP={props:x}\nH: Handlers=mouse0 event0");
+            assert_eq!(classify(&parse_input_devices(&text)[0]), kind);
+        }
     }
 
     #[test]
