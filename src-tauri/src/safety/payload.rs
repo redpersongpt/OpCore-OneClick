@@ -2,7 +2,7 @@
 //! EFI folder validation and hashing, the verified recovery image, chunked
 //! copy with progress, and read-back verification of the target volume.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -57,6 +57,8 @@ pub struct RecoveryMarker {
     pub dmg_name: String,
     pub chunklist_name: String,
     pub dmg_size: u64,
+    #[serde(default)]
+    pub dmg_sha256: Option<String>,
     /// Modification time of the verified DMG (seconds, nanoseconds).
     pub dmg_modified: (u64, u32),
     pub chunklist_sha256: String,
@@ -151,6 +153,17 @@ pub fn resolve_efi_root(path: &Path) -> Result<PathBuf, AppError> {
     Ok(candidate.canonicalize()?)
 }
 
+fn fat_name_allowed(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|prefix| stem.strip_prefix(prefix).is_some_and(|n| {
+            matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+        }));
+    !reserved && !name.is_empty() && !name.ends_with([' ', '.'])
+        && name.encode_utf16().count() <= 255
+        && !name.chars().any(|c| c < ' ' || r#"<>:"/\|?*"#.contains(c))
+}
+
 /// Validate the EFI folder (required files present, no symlinks, no file too
 /// big for FAT32) and hash it. Blocking; call from `spawn_blocking`.
 pub fn inspect_efi(path: &Path) -> Result<EfiPayload, AppError> {
@@ -162,6 +175,7 @@ pub fn inspect_efi(path: &Path) -> Result<EfiPayload, AppError> {
     }
     let mut files = Vec::new();
     let mut dirs = Vec::new();
+    let mut names = HashSet::new();
     for entry in walkdir::WalkDir::new(root.join("EFI")).follow_links(false).sort_by_file_name() {
         let entry = entry.map_err(|e| AppError::new("IO_ERROR", format!("Cannot read the EFI folder: {e}")))?;
         let rel_path = entry.path().strip_prefix(&root).map_err(|_| AppError::new("IO_ERROR", "EFI path escape"))?;
@@ -170,16 +184,22 @@ pub fn inspect_efi(path: &Path) -> Result<EfiPayload, AppError> {
         if file_type.is_symlink() {
             return Err(AppError::new("EFI_INVALID", format!("{rel} is a symbolic link; FAT32 cannot store it")));
         }
+        let name = entry.file_name().to_str().ok_or_else(|| AppError::new("EFI_INVALID", "EFI contains a non-Unicode file name"))?;
+        if file_type.is_file() && (name == ".DS_Store" || name.starts_with("._")) {
+            continue;
+        }
+        if !fat_name_allowed(name) {
+            return Err(AppError::new("EFI_INVALID", format!("{rel} cannot be stored on the installer volume")));
+        }
+        if !names.insert(rel.to_lowercase()) {
+            return Err(AppError::new("EFI_INVALID", format!("{rel} collides with another EFI path on FAT32")));
+        }
         if file_type.is_dir() {
             dirs.push(rel);
             continue;
         }
         if !file_type.is_file() {
             return Err(AppError::new("EFI_INVALID", format!("{rel} is not a regular file")));
-        }
-        let name = entry.file_name().to_string_lossy();
-        if name == ".DS_Store" || name.starts_with("._") {
-            continue;
         }
         let size = entry.metadata().map_err(|e| AppError::new("IO_ERROR", e.to_string()))?.len();
         if size > FAT32_MAX_FILE {
@@ -218,16 +238,26 @@ pub fn inspect_recovery(version_dir: &Path) -> Result<RecoveryPayload, AppError>
     let marker = RecoveryMarker::load(version_dir).ok_or_else(|| not_ready("it was never verified"))?;
     let dir = version_dir.join(RECOVERY_DIR_NAME);
     let valid_name = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
-    if !valid_name(&marker.dmg_name) || !valid_name(&marker.chunklist_name) {
+    if !valid_name(&marker.dmg_name) || !valid_name(&marker.chunklist_name)
+        || !marker.dmg_name.to_ascii_lowercase().ends_with(".dmg")
+        || !marker.chunklist_name.to_ascii_lowercase().ends_with(".chunklist")
+        || !fat_name_allowed(&marker.dmg_name) || !fat_name_allowed(&marker.chunklist_name) {
         return Err(not_ready("its file names are invalid"));
     }
     let dmg_path = dir.join(&marker.dmg_name);
     let chunklist_path = dir.join(&marker.chunklist_name);
-    let dmg_meta = std::fs::metadata(&dmg_path).map_err(|_| not_ready("the DMG is missing"))?;
-    if dmg_meta.len() != marker.dmg_size || modified_stamp(&dmg_meta) != marker.dmg_modified {
+    if !std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+        return Err(not_ready("the recovery folder is missing or linked"));
+    }
+    let dmg_meta = std::fs::symlink_metadata(&dmg_path).map_err(|_| not_ready("the DMG is missing"))?;
+    if !dmg_meta.is_file() || dmg_meta.len() != marker.dmg_size || modified_stamp(&dmg_meta) != marker.dmg_modified {
         return Err(not_ready("the DMG changed after it was verified"));
     }
-    let chunklist_size = std::fs::metadata(&chunklist_path)?.len();
+    let chunklist_meta = std::fs::symlink_metadata(&chunklist_path).map_err(|_| not_ready("the chunklist is missing"))?;
+    if !chunklist_meta.is_file() {
+        return Err(not_ready("the chunklist must be a regular file"));
+    }
+    let chunklist_size = chunklist_meta.len();
     for (name, size) in [(&marker.dmg_name, dmg_meta.len()), (&marker.chunklist_name, chunklist_size)] {
         if size > FAT32_MAX_FILE {
             return Err(AppError::new("RECOVERY_TOO_LARGE", format!("{name} exceeds the FAT32 single-file limit")));
@@ -237,6 +267,14 @@ pub fn inspect_recovery(version_dir: &Path) -> Result<RecoveryPayload, AppError>
     if chunklist_sha != marker.chunklist_sha256 {
         return Err(not_ready("the chunklist changed after it was verified"));
     }
+    let dmg_sha256 = match marker.dmg_sha256 {
+        Some(ref digest) if digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()) => digest.to_ascii_lowercase(),
+        Some(_) => return Err(not_ready("the saved DMG digest is invalid")),
+        None => {
+            let list = super::chunklist::Chunklist::parse(&std::fs::read(&chunklist_path)?)?;
+            super::chunklist::verified_sha256(&dmg_path, &list, &|_| Ok(()))?
+        }
+    };
     let dmg_count = std::fs::read_dir(&dir)?
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().to_lowercase().ends_with(".dmg"))
@@ -255,7 +293,7 @@ pub fn inspect_recovery(version_dir: &Path) -> Result<RecoveryPayload, AppError>
     let rel = |name: &str| format!("{RECOVERY_DIR_NAME}/{name}");
     Ok(RecoveryPayload {
         version: marker.version.clone(),
-        dmg: PayloadFile { rel: rel(&marker.dmg_name), source: dmg_path, size: marker.dmg_size, sha256: None },
+        dmg: PayloadFile { rel: rel(&marker.dmg_name), source: dmg_path, size: marker.dmg_size, sha256: Some(dmg_sha256) },
         chunklist: PayloadFile {
             rel: rel(&marker.chunklist_name),
             source: chunklist_path,
@@ -396,7 +434,7 @@ pub struct TargetReport {
     pub dmg_count: Option<usize>,
 }
 
-/// Read back sizes of every payload file and hashes of EFI files and the recovery chunklist.
+/// Read back sizes of every payload file and hashes of the EFI and recovery files.
 pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<&RecoveryPayload>) -> Result<TargetReport, AppError> {
     let mut report = TargetReport::default();
     let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
@@ -453,7 +491,7 @@ pub fn parse_script_report(stdout: &str) -> TargetReport {
 }
 
 /// Compare the target with the source: every file present with the same
-/// size, EFI files and the chunklist with the same SHA-256, exactly one DMG.
+/// size and SHA-256, exactly one DMG.
 pub fn verify_target(efi: &EfiPayload, recovery: Option<&RecoveryPayload>, report: &TargetReport) -> Result<(), AppError> {
     let fail = |what: String| {
         AppError::new("VERIFY_FAILED", format!("Verification of the USB drive failed: {what}"))
@@ -530,12 +568,33 @@ pub(crate) mod tests {
             dmg_name: "BaseSystem.dmg".into(),
             chunklist_name: "BaseSystem.chunklist".into(),
             dmg_size: 3000,
+            dmg_sha256: Some(sha256_file(&dir.join("BaseSystem.dmg")).unwrap()),
             dmg_modified: modified_stamp(&meta),
             chunklist_sha256: sha256_file(&dir.join("BaseSystem.chunklist")).unwrap(),
             verified_at: 1,
         };
         marker.save(version_dir).unwrap();
         marker
+    }
+
+    #[test]
+    fn portable_fat_names() {
+        for name in ["x.", "x ", "aux.efi", "Lpt5.AML", "COM¹.txt", "bad|name", "a:b", "a*b", "a?b", "line\nfeed", "a\\b"] {
+            assert!(!fat_name_allowed(name), "{name:?}");
+        }
+        assert!(!fat_name_allowed(&"🦀".repeat(128)));
+        for name in ["OpenCore.efi", "COM10", "Console.aml", &"x".repeat(255)] {
+            assert!(fat_name_allowed(name), "{name}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn casing_collisions_fail_before_copy() {
+        let tmp = TempDir::new();
+        make_efi(&tmp.0);
+        write(&tmp.0.join("EFI/OC/CONFIG.plist"), b"other");
+        assert_eq!(inspect_efi(&tmp.0).unwrap_err().code, "EFI_INVALID");
     }
 
     #[test]
@@ -638,8 +697,12 @@ pub(crate) mod tests {
         let report = read_target(&target.0, &efi, Some(&recovery)).await.unwrap();
         assert_eq!(verify_target(&efi, Some(&recovery), &report).unwrap_err().code, "VERIFY_FAILED");
 
-        // Truncated DMG.
         std::fs::write(target.0.join("EFI/OC/config.plist"), b"<plist/>").unwrap();
+        std::fs::write(target.0.join("com.apple.recovery.boot/BaseSystem.dmg"), [8u8; 3000]).unwrap();
+        let report = read_target(&target.0, &efi, Some(&recovery)).await.unwrap();
+        assert!(verify_target(&efi, Some(&recovery), &report).unwrap_err().message.contains("BaseSystem.dmg"));
+
+        // Truncated DMG.
         std::fs::write(target.0.join("com.apple.recovery.boot/BaseSystem.dmg"), [7u8; 10]).unwrap();
         let report = read_target(&target.0, &efi, Some(&recovery)).await.unwrap();
         assert!(verify_target(&efi, Some(&recovery), &report).unwrap_err().message.contains("BaseSystem.dmg"));

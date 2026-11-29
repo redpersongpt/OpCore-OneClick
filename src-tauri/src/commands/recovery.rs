@@ -812,13 +812,19 @@ async fn finish(
     image: &ResolvedImage,
     chunklist: &[u8],
     part: &Path,
-    total: u64,
+    list: Chunklist,
+    cancel: &CancellationToken,
 ) -> Result<RecoveryMarker, AppError> {
     let what = "Saving the recovery image";
+    let total = list.total_size();
     let size = file_len(part);
     if size != total {
         return Err(AppError::new("RECOVERY_IMAGE_CORRUPT", format!("The recovery image has {size} bytes instead of {total}")));
     }
+    let verified_path = part.to_path_buf();
+    let token = cancel.clone();
+    let dmg_sha256 = blocking(move || crate::safety::chunklist::verified_sha256(&verified_path, &list, &|_| token.check())).await?;
+    cancel.check()?;
     let final_path = version_dir.join(RECOVERY_DIR_NAME).join(&image.dmg_name);
     tokio::fs::rename(part, &final_path).await.map_err(|e| io_error(what, e))?;
     let meta = tokio::fs::metadata(&final_path).await.map_err(|e| io_error(what, e))?;
@@ -829,6 +835,7 @@ async fn finish(
         dmg_name: image.dmg_name.clone(),
         chunklist_name: image.chunklist_name.clone(),
         dmg_size: meta.len(),
+        dmg_sha256: Some(dmg_sha256),
         dmg_modified: modified_stamp(&meta),
         chunklist_sha256: hex_encode(&Sha256::digest(chunklist)),
         verified_at: chrono::Utc::now().timestamp_millis(),
@@ -905,7 +912,7 @@ pub async fn fetch_recovery(
             match client.download_image(&image, &part, &list, offset, &mut *events, cancel).await {
                 Ok(()) => {
                     events(FetchEvent { phase: "verifying", downloaded: total, total: Some(total) });
-                    let marker = finish(version, version_dir, &image, &chunklist_bytes, &part, total).await?;
+                    let marker = finish(version, version_dir, &image, &chunklist_bytes, &part, list, cancel).await?;
                     info!(version = version.id(), product = %marker.product, size = marker.dmg_size, "Recovery image verified");
                     return Ok(marker);
                 }
@@ -1457,6 +1464,12 @@ CT: expires=1791228241~access=/content/downloads/60/36/091-63921/feit2vcc2ndwm48
         // The flash side accepts what was written.
         let payload = payload::inspect_recovery(&version_dir).unwrap();
         assert_eq!(payload.dmg.rel, "com.apple.recovery.boot/BaseSystem.dmg");
+        let digest = hex_encode(&Sha256::digest(&image));
+        assert_eq!(payload.dmg.sha256.as_deref(), Some(digest.as_str()));
+        let mut legacy = serde_json::to_value(&marker).unwrap();
+        legacy.as_object_mut().unwrap().remove("dmgSha256");
+        std::fs::write(version_dir.join(RECOVERY_MARKER), serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(payload::inspect_recovery(&version_dir).unwrap().dmg.sha256, payload.dmg.sha256);
         assert!(cache_info_blocking(&version_dir, MacOsVersion::Tahoe).verified);
 
         assert_eq!(events.first().map(|e| e.phase), Some("resolving"));

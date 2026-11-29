@@ -284,7 +284,16 @@ pub fn verified_prefix(path: &Path, list: &Chunklist) -> std::io::Result<u64> {
 
 /// Verify a complete image file; `progress` gets the verified byte count.
 pub fn verify_file(path: &Path, list: &Chunklist, progress: &dyn Fn(u64)) -> Result<(), AppError> {
+    verified_sha256(path, list, &|n| {
+        progress(n);
+        Ok(())
+    }).map(|_| ())
+}
+
+/// Hash the same bytes checked against the chunklist. The caller may interrupt between reads.
+pub fn verified_sha256(path: &Path, list: &Chunklist, progress: &dyn Fn(u64) -> Result<(), AppError>) -> Result<String, AppError> {
     let mut file = std::fs::File::open(path)?;
+    let mut digest = Sha256::new();
     let mut verifier = ChunkVerifier::new(list);
     let mut buffer = vec![0u8; 1 << 20];
     loop {
@@ -293,9 +302,11 @@ pub fn verify_file(path: &Path, list: &Chunklist, progress: &dyn Fn(u64)) -> Res
             break;
         }
         verifier.update(&buffer[..read])?;
-        progress(verifier.verified_bytes());
+        digest.update(&buffer[..read]);
+        progress(verifier.verified_bytes())?;
     }
-    verifier.finish()
+    verifier.finish()?;
+    Ok(hex_encode(&digest.finalize()))
 }
 
 /// Minimal fixed-width RSA public operation (s^65537 mod n) with
