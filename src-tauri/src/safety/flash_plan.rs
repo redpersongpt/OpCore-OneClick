@@ -136,7 +136,8 @@ pub fn diskpart_error_is_transient(output: &str, exit_code: i32) -> bool {
 
 /// The FAT32 volume was too large for Windows' formatter.
 pub fn diskpart_error_is_size(output: &str) -> bool {
-    output.to_lowercase().contains("too big")
+    let lower = output.to_lowercase();
+    lower.contains("too big") || lower.contains("too large")
 }
 
 /// What the disk must still look like right before diskpart runs.
@@ -144,6 +145,26 @@ pub fn diskpart_error_is_size(output: &str) -> bool {
 pub struct WindowsIdentity<'a> {
     pub size_bytes: u64,
     pub serial: Option<&'a str>,
+    pub model: Option<&'a str>,
+    pub transport: Option<&'a str>,
+}
+
+fn windows_identity_check(disk: u32, identity: &WindowsIdentity<'_>) -> String {
+    let serial = identity.serial.map(|s| s.trim()).unwrap_or("");
+    format!(
+        "$d = Get-Disk -Number {disk} -ErrorAction SilentlyContinue\n\
+         if ($null -eq $d) {{ Write-Output 'IDENTITY:changed'; exit 0 }}\n\
+         $serial = ([string]$d.SerialNumber).Trim()\n\
+         $model = ([string]$d.FriendlyName).Trim()\n\
+         if (-not $model) {{ $model = ([string]$d.Model).Trim() }}\n\
+         if (({model} -and $model -ne {model}) -or ({bus} -and ([string]$d.BusType) -ne {bus})) {{ Write-Output 'IDENTITY:changed'; exit 0 }}\n\
+         $expectedSerial = {serial}\n\
+         if ([uint64]$d.Size -ne {size} -or $d.IsBoot -or $d.IsSystem -or ($expectedSerial -ne '' -and $serial -ne $expectedSerial)) {{ Write-Output 'IDENTITY:changed'; exit 0 }}\n",
+        model = ps_quote(identity.model.unwrap_or("").trim()),
+        bus = ps_quote(identity.transport.unwrap_or("").trim()),
+        serial = ps_quote(serial),
+        size = identity.size_bytes,
+    )
 }
 
 /// PowerShell that (optionally) re-checks the disk identity and then runs a
@@ -152,21 +173,7 @@ pub struct WindowsIdentity<'a> {
 /// `DISKPART-EXIT:<code>`.
 pub fn windows_diskpart_ps(disk: u32, script: &str, identity: Option<&WindowsIdentity<'_>>) -> String {
     let lines: Vec<String> = script.lines().filter(|l| !l.trim().is_empty()).map(ps_quote).collect();
-    let check = match identity {
-        Some(identity) => {
-            let serial = identity.serial.map(|s| s.trim()).unwrap_or("");
-            format!(
-                "$d = Get-Disk -Number {disk} -ErrorAction SilentlyContinue\n\
-                 if ($null -eq $d) {{ Write-Output 'IDENTITY:changed'; exit 0 }}\n\
-                 $serial = ([string]$d.SerialNumber).Trim()\n\
-                 $expectedSerial = {serial}\n\
-                 if ([uint64]$d.Size -ne {size} -or $d.IsBoot -or $d.IsSystem -or ($expectedSerial -ne '' -and $serial -ne $expectedSerial)) {{ Write-Output 'IDENTITY:changed'; exit 0 }}\n",
-                serial = ps_quote(serial),
-                size = identity.size_bytes,
-            )
-        }
-        None => String::new(),
-    };
+    let check = identity.map(|id| windows_identity_check(disk, id)).unwrap_or_default();
     format!(
         "{check}$file = Join-Path ([IO.Path]::GetTempPath()) ('opcore-' + [guid]::NewGuid().ToString('N') + '.txt')\n\
          [IO.File]::WriteAllLines($file, [string[]]@({lines}))\n\
@@ -207,15 +214,18 @@ pub fn parse_diskpart_result(stdout: &str) -> DiskpartResult {
 /// the Storage cmdlet. Unlike diskpart's `format`, this does not depend on the
 /// volume focus of a newly created partition.
 /// Prints `FORMAT_VOLUME_OK` or `FORMAT_VOLUME_FAILED: <message>`.
-pub fn format_volume_ps(disk: u32, partition: u32, label: &str) -> Result<String, AppError> {
+pub fn format_volume_ps(disk: u32, partition: u32, label: &str, identity: &WindowsIdentity<'_>) -> Result<String, AppError> {
     let label = validate_fat_label(label)?;
     Ok(format!(
-        "$p = @(Get-Partition -DiskNumber {disk} -PartitionNumber {partition} -ErrorAction SilentlyContinue)\n\
+        "{check}$p = @(Get-Partition -DiskNumber {disk} -PartitionNumber {partition} -ErrorAction SilentlyContinue)\n\
          if ($p.Count -eq 0) {{ Write-Output 'FORMAT_VOLUME_FAILED: partition not found'; exit 0 }}\n\
+         if (([string]$p[0].GptType).ToLower() -ne '{basic}') {{ Write-Output 'IDENTITY:changed'; exit 0 }}\n\
          $v = @($p[0] | Get-Volume -ErrorAction SilentlyContinue)\n\
          if ($v.Count -eq 0) {{ Write-Output 'FORMAT_VOLUME_FAILED: volume not found'; exit 0 }}\n\
          try {{ $v[0] | Format-Volume -FileSystem FAT32 -NewFileSystemLabel {label} -Confirm:$false -Force -ErrorAction Stop | Out-Null; Write-Output 'FORMAT_VOLUME_OK' }}\n\
          catch {{ Write-Output ('FORMAT_VOLUME_FAILED: ' + $_.Exception.Message) }}\n",
+        check = windows_identity_check(disk, identity),
+        basic = crate::safety::disks::windows::BASIC_DATA_GPT_TYPE,
         label = ps_quote(label),
     ))
 }
@@ -232,12 +242,16 @@ pub fn format_error_is_transient(output: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormatVolumeResult {
     Ok,
+    IdentityChanged,
     Failed(String),
 }
 
 pub fn parse_format_volume_result(stdout: &str) -> FormatVolumeResult {
     for line in stdout.lines() {
         let line = line.trim();
+        if line == "IDENTITY:changed" {
+            return FormatVolumeResult::IdentityChanged;
+        }
         if line == "FORMAT_VOLUME_OK" {
             return FormatVolumeResult::Ok;
         }
@@ -406,9 +420,10 @@ SIZE=$(blockdev --getsize64 "$DEV") || fail DEVICE_MISSING
 {serial_check}[ "$(blockdev --getro "$DEV")" = 0 ] || fail READ_ONLY
 {sources}[ -d "$MNT" ] || fail MOUNT_FAILED "$MNT"
 for NODE in $(lsblk -lnpo NAME "$DEV"); do
+  if grep -q "^$NODE[[:space:]]" /proc/swaps 2>/dev/null; then fail SYSTEM_DISK "$NODE"; fi
   for TARGET in $(findmnt -rn -o TARGET -S "$NODE" 2>/dev/null); do
     case "$TARGET" in
-      /|/boot|/boot/efi|/efi|/usr|/var|/home) fail SYSTEM_DISK "$NODE" ;;
+      {protected_mounts}) fail SYSTEM_DISK "$NODE" ;;
     esac
   done
 done
@@ -418,7 +433,6 @@ HOLDERS=$(lsblk -lnpo NAME,TYPE "$DEV" | awk '$2 != "disk" && $2 != "part" {{ pr
 # and fails if anything (ZFS, btrfs, md) still holds a partition.
 for NODE in $(lsblk -lnpo NAME "$DEV"); do
   release "$NODE" || fail UNMOUNT_FAILED "$NODE"
-  if grep -q "^$NODE[[:space:]]" /proc/swaps 2>/dev/null; then swapoff "$NODE" || fail SWAP_ACTIVE "$NODE"; fi
 done
 
 step partition
@@ -477,6 +491,9 @@ release "$PART" || true
 sync
 step complete
 "#,
+            protected_mounts = crate::safety::disks::linux::SYSTEM_MOUNTS.iter().map(|p| p.to_string())
+                .chain(crate::safety::disks::linux::LIVE_MEDIA_MOUNTS.iter().map(|p| format!("{p}|{p}/*")))
+                .collect::<Vec<_>>().join("|"),
             device = sh_quote(device),
             mnt = q(self.mount_dir),
             size = self.expected_size,
@@ -576,11 +593,14 @@ mod tests {
 
     #[test]
     fn format_volume_script_and_result() {
-        let ps = format_volume_ps(2, 1, "OPENCORE").unwrap();
+        let identity = WindowsIdentity { size_bytes: 4_000_000_000, model: Some("DT 101 G2"), transport: Some("usb"), serial: Some("usb123") };
+        let ps = format_volume_ps(2, 1, "OPENCORE", &identity).unwrap();
+        assert!(ps.find("IDENTITY:changed").unwrap() < ps.find("Format-Volume").unwrap());
+        assert_eq!(parse_format_volume_result("IDENTITY:changed"), FormatVolumeResult::IdentityChanged);
         assert!(ps.contains("Get-Partition -DiskNumber 2 -PartitionNumber 1"));
         assert!(ps.contains("Format-Volume -FileSystem FAT32 -NewFileSystemLabel 'OPENCORE'"));
         assert!(ps.contains("FORMAT_VOLUME_OK"));
-        assert!(format_volume_ps(2, 1, "bad label").is_err());
+        assert!(format_volume_ps(2, 1, "bad label", &identity).is_err());
         assert_eq!(parse_format_volume_result("FORMAT_VOLUME_OK\n"), FormatVolumeResult::Ok);
         match parse_format_volume_result("FORMAT_VOLUME_FAILED: access is denied\n") {
             FormatVolumeResult::Failed(message) => assert_eq!(message, "access is denied"),
@@ -594,7 +614,7 @@ mod tests {
 
     #[test]
     fn diskpart_powershell_wrapper() {
-        let identity = WindowsIdentity { size_bytes: 30_752_000_000, serial: Some(" 4C53'01 ") };
+        let identity = WindowsIdentity { size_bytes: 30_752_000_000, model: None, transport: None, serial: Some(" 4C53'01 ") };
         let ps = windows_diskpart_ps(2, &diskpart_flash_script(2, 32_000).unwrap(), Some(&identity));
         assert!(ps.starts_with("$d = Get-Disk -Number 2 "));
         assert!(ps.contains("$expectedSerial = '4C53''01'"));
@@ -613,9 +633,9 @@ mod tests {
     #[test]
     fn windows_scripts_fit_on_the_command_line() {
         // `process::powershell` refuses encoded scripts over 30 000 characters.
-        let identity = WindowsIdentity { size_bytes: u64::MAX, serial: Some("WD-WCC4N0123456789012345678901234") };
+        let identity = WindowsIdentity { size_bytes: u64::MAX, model: None, transport: None, serial: Some("WD-WCC4N0123456789012345678901234") };
         let flash = windows_diskpart_ps(127, &diskpart_flash_script(127, 32_000).unwrap(), Some(&identity));
-        let format = format_volume_ps(127, 1, "OPENCORE").unwrap();
+        let format = format_volume_ps(127, 1, "OPENCORE", &identity).unwrap();
         for script in [
             flash.as_str(),
             format.as_str(),

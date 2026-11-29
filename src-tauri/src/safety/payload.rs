@@ -226,11 +226,16 @@ pub fn inspect_recovery(version_dir: &Path) -> Result<RecoveryPayload, AppError>
     if dmg_meta.len() != marker.dmg_size || modified_stamp(&dmg_meta) != marker.dmg_modified {
         return Err(not_ready("the DMG changed after it was verified"));
     }
+    let chunklist_size = std::fs::metadata(&chunklist_path)?.len();
+    for (name, size) in [(&marker.dmg_name, dmg_meta.len()), (&marker.chunklist_name, chunklist_size)] {
+        if size > FAT32_MAX_FILE {
+            return Err(AppError::new("RECOVERY_TOO_LARGE", format!("{name} exceeds the FAT32 single-file limit")));
+        }
+    }
     let chunklist_sha = sha256_file(&chunklist_path).map_err(|_| not_ready("the chunklist is missing"))?;
     if chunklist_sha != marker.chunklist_sha256 {
         return Err(not_ready("the chunklist changed after it was verified"));
     }
-    let chunklist_size = std::fs::metadata(&chunklist_path)?.len();
     let dmg_count = std::fs::read_dir(&dir)?
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().to_lowercase().ends_with(".dmg"))
@@ -655,6 +660,21 @@ pub(crate) mod tests {
         let report = parse_script_report("SIZE 4 EFI/BOOT/BOOTx64.efi\nDMGCOUNT 2\n");
         assert_eq!(report.dmg_count, Some(2));
         assert!(verify_target(&efi, None, &report).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn oversized_recovery_is_rejected_before_flash() {
+        let tmp = TempDir::new();
+        let mut marker = make_recovery(&tmp.0);
+        let path = tmp.0.join(RECOVERY_DIR_NAME).join(&marker.dmg_name);
+        let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_len(FAT32_MAX_FILE + 1).unwrap();
+        let meta = file.metadata().unwrap();
+        marker.dmg_size = meta.len();
+        marker.dmg_modified = modified_stamp(&meta);
+        marker.save(&tmp.0).unwrap();
+        assert_eq!(inspect_recovery(&tmp.0).unwrap_err().code, "RECOVERY_TOO_LARGE");
     }
 
     #[test]

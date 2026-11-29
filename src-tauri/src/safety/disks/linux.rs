@@ -16,12 +16,12 @@ pub const LSBLK_FALLBACK_COLUMNS: &str =
     "NAME,KNAME,PATH,TYPE,TRAN,RM,HOTPLUG,RO,SIZE,MODEL,VENDOR,SERIAL,PTTYPE,FSTYPE,LABEL,PARTLABEL,MOUNTPOINT";
 
 /// Mount points whose disk must never be erased.
-const SYSTEM_MOUNTS: [&str; 12] = [
+pub(crate) const SYSTEM_MOUNTS: [&str; 12] = [
     "/", "/boot", "/boot/efi", "/efi", "/usr", "/var", "/home", "/opt", "/srv", "/nix", "/gnu/store", "/snap",
 ];
 
 /// Where live systems keep their boot medium.
-const LIVE_MEDIA_MOUNTS: [&str; 7] = [
+pub(crate) const LIVE_MEDIA_MOUNTS: [&str; 7] = [
     "/cdrom",
     "/run/initramfs/live",
     "/run/initramfs/isoscan",

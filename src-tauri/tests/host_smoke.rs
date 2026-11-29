@@ -211,3 +211,68 @@ async fn network_efi_build_and_ocvalidate() {
         eprintln!("EFI build passed ({name}): {}", result.efi_path);
     }
 }
+
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "formats a partition inside a temporary virtual disk"]
+async fn formats_fat32_on_a_temporary_vhd() {
+    use app_lib::safety::flash_plan::{
+        format_volume_ps, parse_format_volume_result, FormatVolumeResult, WindowsIdentity,
+    };
+    use app_lib::services::process::{powershell, ps_quote};
+    use std::time::Duration;
+
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let image = dir.join("format-test.vhd");
+    let script = dir.join("create.txt");
+    std::fs::write(
+        &script,
+        format!(
+            "create vdisk file=\"{}\" maximum=128 type=expandable\r\nexit\r\n",
+            image.display()
+        ),
+    )
+    .unwrap();
+    let image = ps_quote(&image.to_string_lossy());
+    let timeout = Duration::from_secs(90);
+    let setup = format!(
+        "$ErrorActionPreference='Stop'\n\
+         $null = & diskpart.exe /s {script}\n\
+         if ($LASTEXITCODE -ne 0) {{ throw 'VHD creation failed' }}\n\
+         $disk = Mount-DiskImage -ImagePath {image} -PassThru | Get-Disk\n\
+         if ($disk.IsBoot -or $disk.IsSystem -or $disk.Size -ne 128MB) {{ throw 'Unexpected test disk' }}\n\
+         Initialize-Disk -InputObject $disk -PartitionStyle GPT\n\
+         $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize\n\
+         Write-Output ($disk.Number.ToString() + ',' + $p.PartitionNumber.ToString())",
+        script = ps_quote(&script.to_string_lossy()),
+    );
+    let result = async {
+        let output = powershell(&setup, timeout).await?.ensure_success("Creating test VHD")?;
+        let numbers = output.stdout.trim().split_once(',').and_then(|(d, p)| Some((d.parse::<u32>().ok()?, p.parse::<u32>().ok()?)))
+            .ok_or_else(|| app_lib::error::AppError::new("VHD_SETUP", output.summary()))?;
+        let (disk, partition) = numbers;
+        let identity = WindowsIdentity { size_bytes: 128 * 1024 * 1024,
+            model: None,
+            transport: None, serial: None };
+        let formatter = format_volume_ps(disk, partition, "OPENCORE", &identity)?;
+        let check = format!(
+            "$ErrorActionPreference='Stop'\n\
+             $imageDisk = Get-DiskImage -ImagePath {image} | Get-Disk\n\
+             if ($imageDisk.Number -ne {disk}) {{ throw 'Test disk changed' }}\n\
+             {formatter}\n\
+             $volume = Get-DiskImage -ImagePath {image} | Get-Disk | Get-Partition | Get-Volume\n\
+             if (-not ($volume | Where-Object {{ $_.FileSystem -eq 'FAT32' -and $_.FileSystemLabel -eq 'OPENCORE' }})) {{ throw 'Unexpected filesystem' }}"
+        );
+        let output = powershell(&check, timeout).await?.ensure_success("Checking FAT32 volume")?;
+        Ok::<_, app_lib::error::AppError>(parse_format_volume_result(&output.stdout))
+    }.await;
+    let cleanup = format!("if ((Get-DiskImage -ImagePath {image} -ErrorAction SilentlyContinue).Attached) {{ Dismount-DiskImage -ImagePath {image} -ErrorAction Stop }}");
+    powershell(&cleanup, timeout)
+        .await
+        .unwrap()
+        .ensure_success("Unmounting test VHD")
+        .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(result.unwrap(), FormatVolumeResult::Ok);
+}

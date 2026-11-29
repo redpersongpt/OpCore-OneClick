@@ -1,8 +1,8 @@
 //! Removable disk enumeration and flashing. See `platform::flash`.
 //!
 //! Windows: Get-Disk inventory; one diskpart run (identity re-checked first)
-//! that wipes the disk, creates a GPT partition capped at 32 000 MB, formats
-//! it FAT32 and assigns a letter; copy and read-back verification
+//! that wipes the disk and assigns a GPT partition capped at 32 000 MB. Format-Volume formats
+//! it FAT32; copy and read-back verification
 //! in-process. The app runs elevated through its manifest.
 
 use std::path::{Path, PathBuf};
@@ -138,13 +138,24 @@ async fn find_volume_root(disk: u32, partition: u32) -> Result<PathBuf, AppError
 
 /// Format the new partition with the Storage cmdlet. DiskPart's `format`
 /// needs volume focus, which a freshly created partition does not have.
-async fn format_volume(disk: u32, partition: u32) -> Result<(), AppError> {
-    let ps = format_volume_ps(disk, partition, VOLUME_LABEL)?;
+async fn format_volume(disk: u32, partition: u32, identity: &WindowsIdentity<'_>) -> Result<(), AppError> {
+    let ps = format_volume_ps(disk, partition, VOLUME_LABEL, identity)?;
     let mut last = String::new();
     for attempt in 1..=FORMAT_ATTEMPTS {
-        let output = process::powershell(&ps, FORMAT_TIMEOUT).await?;
+        let output = process::powershell(&ps, FORMAT_TIMEOUT).await
+            .map_err(|e| AppError::new("FORMAT_FAILED", e.message))?;
+        if !output.success() {
+            return Err(AppError::new("FORMAT_FAILED", output.summary()));
+        }
         match parse_format_volume_result(&output.stdout) {
             FormatVolumeResult::Ok => return Ok(()),
+            FormatVolumeResult::IdentityChanged => {
+                return Err(AppError::new("DISK_IDENTITY_CHANGED", "The disk or partition changed before formatting")
+                    .with_suggestion("Select the USB drive again."));
+            }
+            FormatVolumeResult::Failed(message) if diskpart_error_is_size(&message) => {
+                return Err(AppError::new("FAT32_TOO_LARGE", message));
+            }
             FormatVolumeResult::Failed(message) => {
                 warn!(attempt, "FAT32 format failed: {message}");
                 last = message;
@@ -175,7 +186,7 @@ async fn prepare_volume(
     report(FlashPhase::Partition, 1.0, "GPT partition created");
     let partition = find_partition(disk).await?;
     report(FlashPhase::Format, 0.0, "Formatting the FAT32 volume");
-    format_volume(disk, partition).await?;
+    format_volume(disk, partition, identity).await?;
     let root = find_volume_root(disk, partition).await?;
     report(FlashPhase::Format, 1.0, "FAT32 volume ready");
     Ok(root)
@@ -214,7 +225,12 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     if sizes.is_empty() {
         return Err(AppError::new("DISK_TOO_SMALL", format!("The USB drive is too small; {} MB are needed", needed / 1_000_000)));
     }
-    let identity = WindowsIdentity { size_bytes: disk.size_bytes, serial: disk.serial_number.as_deref() };
+    let identity = WindowsIdentity {
+        size_bytes: disk.size_bytes,
+        serial: disk.serial_number.as_deref(),
+        model: disk.model.as_deref(),
+        transport: disk.transport.as_deref(),
+    };
     // Last point where cancelling leaves the drive untouched.
     cancel.check()?;
     report(FlashPhase::Prepare, 1.0, "Ready to erase");
@@ -227,7 +243,7 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
                 root = Some(path);
                 break;
             }
-            Err(error) if error.code == "FAT32_TOO_LARGE" || error.code == "DISKPART_FAILED" => {
+            Err(error) if error.code == "FAT32_TOO_LARGE" => {
                 warn!(size_mb = size, "Retrying with a smaller partition: {}", error.message);
                 last_error = Some(error);
             }
