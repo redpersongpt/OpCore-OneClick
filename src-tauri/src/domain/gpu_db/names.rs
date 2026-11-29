@@ -621,7 +621,11 @@ fn nvidia_family(n: &str) -> Option<GpuFamily> {
     }
     if let Some(caps) = RE_NV_PLAIN.captures(n) {
         let mobile = !cap_str(&caps, 2).is_empty();
-        return nvidia_plain(cap_u32(&caps, 1)?, mobile);
+        let number = cap_u32(&caps, 1)?;
+        if matches!(number, 910 | 920) && cap_str(&caps, 3) == "m" {
+            return Some(NvidiaKepler);
+        }
+        return nvidia_plain(number, mobile);
     }
     None
 }
@@ -633,6 +637,7 @@ fn nvidia_gtx(number: u32, suffix: &str) -> Option<GpuFamily> {
         1600..=1699 | 2000..=2999 => NvidiaModern,
         1000..=1099 => NvidiaPascal,
         900..=999 => NvidiaMaxwell,
+        860 if mobile => return None, // Both GK104 and GM107 shipped as GTX 860M.
         870 | 880 => NvidiaKepler,
         800..=899 => NvidiaMaxwell,
         745 | 750 if !mobile => NvidiaMaxwell,

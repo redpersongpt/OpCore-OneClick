@@ -441,6 +441,10 @@ fn identifies_by_name() {
         ("NVIDIA GeForce GTX 670M", Nvidia, NvidiaFermi),
         ("NVIDIA GeForce GTX 675MX", Nvidia, NvidiaKepler),
         ("NVIDIA GeForce 940MX", Nvidia, NvidiaMaxwell),
+        ("NVIDIA GeForce 910M", Nvidia, NvidiaKepler),
+        ("NVIDIA GeForce 920M", Nvidia, NvidiaKepler),
+        ("NVIDIA GeForce 920MX", Nvidia, NvidiaMaxwell),
+        ("NVIDIA GeForce GTX 860M", Nvidia, GpuFamily::Unknown),
         // Intel
         ("Intel(R) UHD Graphics 630", Intel, IntelCoffeeLake),
         ("UHD 630", Intel, IntelCoffeeLake),
@@ -535,7 +539,7 @@ fn nvidia_support_matrix() {
         vec![HighSierra, Mojave, Catalina, BigSur]
     );
     let s = support(&kepler);
-    assert_eq!(s.max_with_root_patch, Some(Tahoe));
+    assert_eq!(s.max_with_root_patch, Some(Sequoia));
     assert_eq!(s.requirement, GpuRequirement::Standard);
 
     let fermi = dev("10de", "0f02");
@@ -1264,7 +1268,6 @@ fn root_patch_paths_follow_oclp_metal_classes() {
         ("1002", "6798"),
         ("1002", "665c"),
         ("1002", "7300"),
-        ("10de", "1287"),
     ] {
         let s = support(&dev(vendor, device));
         assert_eq!(s.max_with_root_patch, Some(Tahoe), "{vendor}:{device}");
@@ -1273,15 +1276,15 @@ fn root_patch_paths_follow_oclp_metal_classes() {
             "{vendor}:{device}"
         );
     }
+    for device in ["06c0", "1287", "1380", "1c82"] {
+        assert_eq!(support(&dev("10de", device)).max_with_root_patch, Some(Sequoia), "{device}");
+    }
     // Non-Metal classes and natively supported GPUs have no patch path.
     for (vendor, device) in [
         ("8086", "0046"),
         ("8086", "0126"),
         ("1002", "68b8"),
         ("10de", "0622"),
-        ("10de", "06c0"),
-        ("10de", "1380"),
-        ("10de", "1c82"),
         ("8086", "3e9b"),
         ("8086", "1912"),
         ("1002", "67df"),

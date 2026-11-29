@@ -625,6 +625,25 @@ fn pascal_on_high_sierra_uses_the_web_driver() {
 }
 
 #[test]
+fn web_driver_patch_follows_the_active_display_and_release() {
+    for device in ["0f02", "1380", "1c82"] {
+        let p = desktop(CoffeeLake, vec![nvidia(device, "NVIDIA display")]);
+        for target in [BigSur, Monterey, Ventura, Sonoma, Sequoia] {
+            let r = run(&p, target, "MacPro7,1");
+            assert!(r.root_patch);
+            assert_eq!(r.kexts(), ["WhateverGreen"]);
+            for arg in ["nvda_drv_vrl=1", "ngfxcompat=1", "ngfxgl=1"] {
+                assert!(r.has_arg(arg), "{device} {target:?} {arg}");
+            }
+            assert!(r.plan.nvram_add.iter().all(|entry| entry.key != "nvda_drv"));
+        }
+        for target in [Mojave, Catalina, Tahoe] {
+            assert_eq!(fail(&p, target).code, "NO_DISPLAY_PATH");
+        }
+    }
+}
+
+#[test]
 fn pascal_on_ventura_is_disabled_and_the_igpu_drives() {
     let p = desktop(
         CoffeeLake,
