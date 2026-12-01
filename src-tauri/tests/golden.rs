@@ -71,6 +71,7 @@ const EXPECTED: &[(&str, Option<&str>)] = &[
     ("ivy_i73770_gtx770", Some("11")),
     ("kaby_i77700k_rx570", Some("15")),
     ("kabyr_i58250u_s510ua", Some("15")),
+    ("kabyr_i78650u_latitude7490", Some("15")),
     ("lynnfield_i7870_gtx650", Some("11")),
     ("meteor_ultra7_155h_ux3405", None),
     ("nuc8i7beh_iris655", Some("15")),

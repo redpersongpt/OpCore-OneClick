@@ -1,0 +1,92 @@
+{
+  "cpu": {
+    "name": "Intel Core i7-8650U",
+    "vendor": "intel",
+    "platform": "kaby_lake",
+    "codename": "Kaby Lake-R",
+    "family": 6,
+    "model": 142,
+    "stepping": null,
+    "cores": 4,
+    "threads": 8,
+    "isMobile": true,
+    "hasAvx2": true,
+    "hasSse42": true,
+    "isHybrid": false
+  },
+  "formFactor": "laptop",
+  "vm": null,
+  "gpus": [
+    {
+      "name": "Intel(R) UHD Graphics 620",
+      "vendor": "intel",
+      "family": "intel_kaby_lake",
+      "vendorId": "8086",
+      "deviceId": "5917",
+      "subsystemId": null,
+      "isIgpu": true,
+      "pciPath": "PciRoot(0x0)/Pci(0x2,0x0)",
+      "acpiPath": null,
+      "vramMb": null,
+      "disabled": false
+    }
+  ],
+  "audio": {
+    "codecName": "Realtek ALC3246",
+    "codecId": 283902550,
+    "controllerVendorId": "8086",
+    "controllerDeviceId": "9d71",
+    "controllerPciPath": "PciRoot(0x0)/Pci(0x1f,0x3)",
+    "layoutId": null
+  },
+  "ethernet": [
+    {
+      "name": "Intel I219-LM",
+      "bus": "pci",
+      "vendorId": "8086",
+      "deviceId": "15d7"
+    }
+  ],
+  "wifi": {
+    "name": "Intel Dual Band Wireless-AC 8265",
+    "bus": "pci",
+    "vendorId": "8086",
+    "deviceId": "24fd",
+    "subsystemId": null,
+    "pciPath": null,
+    "macAddress": null
+  },
+  "bluetooth": {
+    "name": "Intel Wireless Bluetooth 8265",
+    "bus": "usb",
+    "vendorId": "8087",
+    "deviceId": "0a2b",
+    "subsystemId": null,
+    "pciPath": null,
+    "macAddress": null
+  },
+  "input": {
+    "keyboardBus": "ps2",
+    "touchpadBus": "i2c",
+    "touchpadVendor": "alps",
+    "touchpadHid": "DELL081C",
+    "hasTouchscreen": false
+  },
+  "storage": [
+    {
+      "name": "KIOXIA EXCERIA RC10",
+      "kind": "nvme",
+      "sizeBytes": 500000000000
+    }
+  ],
+  "motherboardVendor": "Dell Inc.",
+  "motherboardModel": "Latitude 7490",
+  "chipset": "Sunrise Point-LP",
+  "ramGb": 16,
+  "hasBattery": true,
+  "firmwareUefi": true,
+  "acpi": null,
+  "acpiTablesDir": null,
+  "source": "manual",
+  "scanConfidence": 0.0
+}

@@ -181,6 +181,8 @@ async fn network_efi_build_and_ocvalidate() {
         serde_json::from_str(include_str!("fixtures/profiles/xeon_e31230v3_gtx750ti.json")).unwrap();
     let optimus: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/coffee_i78750h_gtx1060_y530.json")).unwrap();
+    let latitude: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/kabyr_i78650u_latitude7490.json")).unwrap();
     let mut penryn: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/penryn_q9550_hd4670.json")).unwrap();
     penryn.gpus = haswell
@@ -195,6 +197,7 @@ async fn network_efi_build_and_ocvalidate() {
         ("x58-ventura", &x58, MacOsVersion::Ventura),
         ("penryn-mojave", &penryn, MacOsVersion::Mojave),
         ("maxwell-sequoia", &maxwell, MacOsVersion::Sequoia),
+        ("latitude-ventura", &latitude, MacOsVersion::Ventura),
         ("optimus-ventura", &optimus, MacOsVersion::Ventura),
     ] {
         let options = BuildOptions {
@@ -214,6 +217,15 @@ async fn network_efi_build_and_ocvalidate() {
         assert!(Path::new(&result.efi_path)
             .join("EFI/BOOT/BOOTx64.efi")
             .is_file());
+        if name == "latitude-ventura" {
+            for bundle in ["AlpsHID.kext", "VoodooI2CHID.kext", "VoodooI2C.kext", "AirportItlwm.kext"] {
+                let info = Path::new(&result.efi_path)
+                    .join("EFI/OC/Kexts")
+                    .join(bundle)
+                    .join("Contents/Info.plist");
+                assert!(info.is_file(), "{bundle} missing from the Latitude EFI");
+            }
+        }
         eprintln!("EFI build passed ({name}): {}", result.efi_path);
     }
 }
