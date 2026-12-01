@@ -3,6 +3,12 @@
 All notable changes to OpCore-OneClick. Versions before 4.0.0 describe the
 earlier Electron app; 4.0.0 moved to Tauri and a new app-data location.
 
+## 6.1.1 — 2026-12-02
+
+- Follow the Windows HID parent to identify internal I²C devices, including Alps touchpads that expose a USB-style vendor and product ID.
+- Show when Intel Wi-Fi needs HeliPort and an Ethernet connection for Recovery. Account for the selected macOS release and required PCI properties on Realtek, Atheros and Broadcom cards.
+- Build a Latitude 7490 Ventura EFI in the Windows and Linux hardware smoke tests.
+
 ## 6.1.0 — 2026-11-29
 
 ### Graphics and laptop input

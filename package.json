@@ -1,7 +1,7 @@
 {
   "name": "opcore-oneclick",
   "private": true,
-  "version": "6.1.0",
+  "version": "6.1.1",
   "description": "Hackintosh EFI generator — build OpenCore configurations from detected hardware",
   "author": "redpersongpt",
   "type": "module",

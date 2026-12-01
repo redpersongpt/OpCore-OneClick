@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "OpCore-OneClick",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "identifier": "com.redpersongpt.opcore-oneclick",
   "build": {
     "frontendDist": "../dist",
