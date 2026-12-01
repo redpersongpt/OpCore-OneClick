@@ -15,7 +15,7 @@ use crate::contracts::{
 };
 use crate::error::AppError;
 use crate::platform::common::{
-    acpi_hid_from_pnp_id, base_clock_from_brand, clean_dmi, clean_text, input_vendor,
+    acpi_hid_from_pnp_id, base_clock_from_brand, clean_dmi, clean_text, hid_input_vendor, input_vendor,
     is_hdmi_codec_vendor, location_path_to_acpi_path, location_path_to_device_path,
     normalize_acpi_path, normalize_mac, parse_pnp_id, parse_processor_description,
     pci_class_from_compatible_id, resolve_hypervisor, storage_kind_from_class, usb_controller_kind,
@@ -68,7 +68,7 @@ foreach($d in $dev){
 if(((Get-Date)-$t0).TotalSeconds -gt 20){$r.errors+='properties: time limit reached';break}
 $i=[string]$d.PNPDeviceID
 $k=$null
-if($i -like 'PCI\*'){$cc=@($d.CompatibleID|Where-Object{$_ -like 'PCI\CC_*'});if($cc.Count -eq 0 -or ($cc -match '^PCI\\CC_(02|03|04|0C03)')){$k=$pk}}elseif($d.PNPClass -eq 'DiskDrive' -or $i -match '^(HDAUDIO|INTELAUDIO)\\' -or $i -match '^HID\\(?!VID_|\{)'){$k=$ck}
+if($i -like 'PCI\*'){$cc=@($d.CompatibleID|Where-Object{$_ -like 'PCI\CC_*'});if($cc.Count -eq 0 -or ($cc -match '^PCI\\CC_(02|03|04|0C03)')){$k=$pk}}elseif($d.PNPClass -eq 'DiskDrive' -or $i -match '^(HDAUDIO|INTELAUDIO)\\' -or $i -match '^HID\\'){$k=$ck}
 if($null -eq $k){continue}
 try{$o=Invoke-CimMethod -InputObject $d -MethodName GetDeviceProperties -Arguments @{devicePropertyKeys=$k}
 foreach($p in @($o.deviceProperties)){if($null -ne $p -and $null -ne $p.Data){$props+=[pscustomobject]@{Id=$i;Key=[string]$p.KeyName;Data=$p.Data}}}}catch{}
@@ -852,28 +852,44 @@ impl<'a> View<'a> {
         out
     }
 
+    // Composite devices can have another HID collection between the top-level
+    // usage and the bus device. The bus parent may be outside the inventory.
+    fn hid_parent(&self, device: &PnpDevice) -> Option<String> {
+        let mut parent = self.props(device)?.parent.as_deref()?;
+        for _ in 0..8 {
+            let key = parent.to_ascii_uppercase();
+            if !key.starts_with(r"HID\") {
+                return Some(key);
+            }
+            parent = self.inv.props.get(&key)?.parent.as_deref()?;
+        }
+        None
+    }
+
     fn input(&self) -> Vec<InputDevice> {
         // Usages reported by each HID collection, keyed by its parent.
-        let mut usages: HashMap<String, Vec<Usage>> = HashMap::new();
+        let mut usages: HashMap<String, Vec<(Usage, Option<&str>)>> = HashMap::new();
         let mut out: Vec<InputDevice> = Vec::new();
         let mut external: Vec<(InputDevice, Option<String>, Option<String>)> = Vec::new();
         for d in self.devices.iter().filter(|d| d.enumerator() == "HID") {
             let Some(usage) = hid_usage(d) else { continue };
-            let parent = self
-                .props(d)
-                .and_then(|p| p.parent.clone())
-                .map(|p| p.to_ascii_uppercase());
+            let parent = self.hid_parent(d);
             let ids = d.ids();
+            let vendor = ids.vendor_id.as_deref()
+                .and_then(|id| u16::from_str_radix(id, 16).ok())
+                .and_then(hid_input_vendor);
             let key = d.key();
-            let bluetooth =
-                key.contains("{00001124-") || key.contains("{00001812-") || key.contains("_VID&");
-            if bluetooth || ids.vendor_id.is_some() {
+            let bluetooth = parent.as_deref().is_some_and(|p| p.starts_with("BTH"))
+                || key.contains("{00001124-") || key.contains("{00001812-") || key.contains("_VID&");
+            let acpi = parent.as_deref().is_some_and(|p| p.starts_with(r"ACPI\"));
+            let usb = parent.as_deref().is_some_and(|p| p.starts_with(r"USB\"));
+            if !acpi && (bluetooth || usb || ids.vendor_id.is_some()) {
                 let device = InputDevice {
                     name: display_name(d, &ids, "HID device"),
                     kind: usage.kind(),
                     bus: if bluetooth { "bluetooth" } else { "usb" }.into(),
                     hardware_id: None,
-                    vendor: input_vendor(None, &d.name),
+                    vendor: input_vendor(None, &d.name).or_else(|| vendor.map(str::to_owned)),
                 };
                 external.push((device, ids.vendor_id, ids.device_id));
                 continue;
@@ -881,7 +897,7 @@ impl<'a> View<'a> {
             let owner =
                 parent.or_else(|| hid_from_collection_id(&d.id).map(|h| format!("HID:{h}")));
             if let Some(owner) = owner {
-                usages.entry(owner).or_default().push(usage);
+                usages.entry(owner).or_default().push((usage, vendor));
             }
         }
 
@@ -895,7 +911,7 @@ impl<'a> View<'a> {
                 continue;
             }
             let hid = acpi_hid_from_pnp_id(&d.id);
-            let vendor = input_vendor(hid.as_deref(), &d.name);
+            let mut vendor = input_vendor(hid.as_deref(), &d.name);
             let kind = if ps2 {
                 if d.is_class("Keyboard") {
                     InputKind::Keyboard
@@ -915,7 +931,11 @@ impl<'a> View<'a> {
                             .copied(),
                     );
                 }
-                match seen.iter().max() {
+                let best = seen.into_iter().max();
+                if vendor.is_none() {
+                    vendor = best.and_then(|(_, id)| id.map(str::to_owned));
+                }
+                match best.map(|(usage, _)| usage) {
                     Some(Usage::Mouse) if is_touchpad_vendor(vendor.as_deref()) => {
                         InputKind::Touchpad
                     }

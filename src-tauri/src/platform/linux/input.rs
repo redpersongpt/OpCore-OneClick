@@ -3,7 +3,7 @@
 //! I2C clients for HID-over-I2C devices that have no driver yet.
 
 use crate::contracts::{InputDevice, InputKind};
-use crate::platform::common::input_vendor;
+use crate::platform::common::{hid_input_vendor, input_vendor};
 
 use super::parse::{
     hid_from_i2c_name, parse_input_devices, serio_firmware_ids, ProcInputDevice, BUS_BLUETOOTH,
@@ -39,32 +39,30 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
             "ps2" => serio_hardware_id(sys, &device.phys),
             _ => None,
         };
-        if out.iter().any(|d| d.name == device.name && d.kind == kind && d.bus == bus && d.hardware_id == hardware_id) {
-            continue;
-        }
+        let vendor = input_vendor(hardware_id.as_deref(), &device.name).or_else(|| {
+            if !matches!(device.bus, BUS_RMI | BUS_I2C | BUS_USB) {
+                return None;
+            }
+            hid_input_vendor(device.vendor).map(str::to_owned)
+        });
         // An I2C HID device registers one input device per collection
         // ("… Mouse" and "… Touchpad"): keep one entry with the most
         // specific kind.
         if let Some(existing) = out.iter_mut().find(|d| {
             bus == "i2c" && d.bus == "i2c" && hardware_id.is_some() && d.hardware_id == hardware_id
         }) {
+            if existing.vendor.is_none() {
+                existing.vendor = vendor;
+            }
             if rank(kind) > rank(existing.kind) {
                 existing.kind = kind;
                 existing.name = device.name;
             }
             continue;
         }
-        let vendor = input_vendor(hardware_id.as_deref(), &device.name).or_else(|| {
-            if !matches!(device.bus, BUS_RMI | BUS_I2C | BUS_USB) {
-                return None;
-            }
-            match device.vendor {
-                0x06cb => Some("synaptics".into()),
-                0x04f3 => Some("elan".into()),
-                0x044e => Some("alps".into()),
-                _ => None,
-            }
-        });
+        if out.iter().any(|d| d.name == device.name && d.kind == kind && d.bus == bus && d.hardware_id == hardware_id) {
+            continue;
+        }
         out.push(InputDevice {
             vendor,
             name: device.name,
@@ -235,6 +233,21 @@ H: Handlers=kbd event3
 B: PROP=0
 B: EV=3
 "#;
+
+    #[test]
+    fn secondary_collection_identifies_the_touchpad_vendor() {
+        let t = Tree::new("composite-touchpad");
+        t.file("/proc/bus/input/devices", concat!(
+            "I: Bus=0018 Vendor=0000 Product=0000 Version=0100\n",
+            "N: Name=\"Mouse\"\nS: Sysfs=/devices/i2c-DELL081C:00/input/input1\n\n",
+            "I: Bus=0018 Vendor=044e Product=121f Version=0100\n",
+            "N: Name=\"Touchpad\"\nS: Sysfs=/devices/i2c-DELL081C:00/input/input2\n",
+        ));
+        let found = collect(&SysRoot::new(&t.root));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, InputKind::Touchpad);
+        assert_eq!(found[0].vendor.as_deref(), Some("alps"));
+    }
 
     #[test]
     fn classifies_laptop_input() {

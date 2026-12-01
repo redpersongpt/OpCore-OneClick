@@ -639,6 +639,15 @@ pub fn resolve_hypervisor(
 
 // ─── Vendor hints and text cleanup ──────────────────────────────────────────
 
+pub fn hid_input_vendor(id: u16) -> Option<&'static str> {
+    match id {
+        0x06cb => Some("synaptics"),
+        0x04f3 => Some("elan"),
+        0x044e => Some("alps"),
+        _ => None,
+    }
+}
+
 /// Touchpad / touchscreen vendor from an ACPI hardware id or device name.
 pub fn input_vendor(hardware_id: Option<&str>, name: &str) -> Option<String> {
     const PREFIXES: &[(&str, &str)] = &[
