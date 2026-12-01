@@ -1527,11 +1527,7 @@ fn wifi(ctx: &PlanContext, plan: &mut BuildPlan, st: &mut State) {
         WifiDriver::IntelItlwm => intel_wifi(ctx, plan, st, &info),
         WifiDriver::Broadcom { native_max, fixup } => broadcom_wifi(ctx, plan, st, nic, &info, native_max, fixup),
         WifiDriver::AtherosLegacy => {
-            // AR9485/AR946x/AR9565/AR958x are not in AirPortAtheros40's list
-            // even on 10.13; they need a patched copy (device_db notes).
-            let patched_only = nic.vendor_id.as_deref().and_then(device_db::parse_id16) == Some(0x168C)
-                && matches!(nic_device(nic), Some(0x0032 | 0x0033 | 0x0034 | 0x0036 | 0x0037));
-            let native = !patched_only && info.native_max.is_some_and(|max| ctx.target <= max);
+            let native = info.native_max.is_some_and(|max| ctx.target <= max);
             if native {
                 if let Some(spoof) = info.device_id_spoof {
                     match nic_path(nic) {
@@ -1551,8 +1547,8 @@ fn wifi(ctx: &PlanContext, plan: &mut BuildPlan, st: &mut State) {
                         ),
                     }
                 }
-                st.wifi_ok = true;
-                st.wifi_recovery_ok = true;
+                st.wifi_ok = info.properties_available(nic);
+                st.wifi_recovery_ok = st.wifi_ok;
             }
             let title =
                 if native { format!("{} Wi-Fi", info.chip) } else { format!("{}: Wi-Fi not configured", info.chip) };
@@ -1794,9 +1790,9 @@ fn broadcom_wifi(
             .plugin("AirPortBrcmNIC_Injector.kext", need_nic, None, None),
         );
     }
-    st.wifi_ok = true;
+    st.wifi_ok = info.properties_available(nic);
     if native {
-        st.wifi_recovery_ok = true;
+        st.wifi_recovery_ok = st.wifi_ok;
         return;
     }
     // macOS 14+ removed AirPortBrcmNIC: OCLP Modern Wireless (research-kexts

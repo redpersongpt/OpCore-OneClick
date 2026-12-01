@@ -190,7 +190,7 @@ pub fn apply(ctx: &PlanContext, display: &DisplayPlan, plan: &mut BuildPlan) {
 
 /// Wi-Fi that works inside macOS Recovery with this plan: AirportItlwm
 /// without the legacy wireless stack, Broadcom within its native range, or
-/// AirPortAtheros40 up to Big Sur. itlwm needs HeliPort, and root-patched
+/// an Atheros card matched by the installed Apple driver. itlwm needs HeliPort, and root-patched
 /// cards only work after the patch.
 fn wifi_in_recovery(ctx: &PlanContext, plan: &BuildPlan) -> bool {
     let Some(nic) = ctx.profile.wifi.as_ref() else {
@@ -200,10 +200,12 @@ fn wifi_in_recovery(ctx: &PlanContext, plan: &BuildPlan) -> bool {
         .kexts
         .iter()
         .any(|k| k.enabled && k.catalog_id.starts_with("AirportItlwm"));
-    match device_db::wifi_driver(nic) {
+    let info = device_db::wifi_info(nic);
+    match info.driver {
         device_db::WifiDriver::IntelItlwm => airport_itlwm && !legacy_wireless(ctx, plan),
-        device_db::WifiDriver::Broadcom { native_max, .. } => ctx.target <= native_max,
-        device_db::WifiDriver::AtherosLegacy => ctx.target <= MacOsVersion::BigSur,
+        device_db::WifiDriver::Broadcom { .. } | device_db::WifiDriver::AtherosLegacy => {
+            info.native_in_recovery(nic, ctx.target)
+        }
         _ => false,
     }
 }

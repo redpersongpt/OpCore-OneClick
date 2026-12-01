@@ -881,6 +881,15 @@ pub struct WifiInfo {
 }
 
 impl WifiInfo {
+    pub fn native_in_recovery(&self, nic: &ProfileNic, target: MacOsVersion) -> bool {
+        self.native_max.is_some_and(|max| target <= max) && self.properties_available(nic)
+    }
+
+    pub fn properties_available(&self, nic: &ProfileNic) -> bool {
+        (self.device_id_spoof.is_none() && self.extra_properties.is_empty())
+            || nic.pci_path.as_deref().is_some_and(|path| !path.trim().is_empty())
+    }
+
     fn new(driver: WifiDriver, chip: impl Into<String>) -> Self {
         let native_max = match &driver {
             WifiDriver::Broadcom { native_max, .. } => Some(*native_max),
@@ -1250,6 +1259,7 @@ fn atheros_wifi(nic: &ProfileNic, device: u16) -> WifiInfo {
                 info = info.spoof(*target);
             }
             if contains(ATHEROS_WIFI_PATCHED, device) {
+                info.native_max = None;
                 info = info.note(
                     "AR9485/AR946x/AR9565/AR958x are not in AirPortAtheros40's list: they need a patched \
                      AirPortAtheros40 (and a compatible spoof to pci168c,30) even on 10.13.",
@@ -2341,7 +2351,7 @@ mod tests {
 
     #[test]
     fn atheros_realtek_and_unsupported_wifi() {
-        for id in ["002a", "002b", "002e", "0030", "0032", "0034", "0036"] {
+        for id in ["002a", "002b", "002e", "0030"] {
             let info = wifi_info(&pci("168c", id));
             assert_eq!(info.driver, WifiDriver::AtherosLegacy, "{id}");
             assert_eq!(info.native_max, Some(MacOsVersion::HighSierra));
@@ -2364,6 +2374,7 @@ mod tests {
         for id in ["0032", "0033", "0034", "0036", "0037"] {
             let info = wifi_info(&pci("168c", id));
             assert_eq!(info.driver, WifiDriver::AtherosLegacy, "{id}");
+            assert_eq!(info.native_max, None, "{id}");
             assert!(info.notes.iter().any(|n| n.contains("patched")), "{id}");
         }
         assert_eq!(wifi_driver(&pci("106b", "0086")), WifiDriver::AtherosLegacy);

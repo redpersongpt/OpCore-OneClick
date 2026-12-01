@@ -188,3 +188,37 @@ fn chassis_audio_matching_does_not_confuse_similar_models() {
         Some(&18)
     );
 }
+
+#[test]
+fn recovery_network_matches_the_default_laptop_efi() {
+    use MacOsVersion::*;
+    let mut p = fixture("kabyr_i58250u_s510ua");
+    let warning = "No network in macOS Recovery";
+    for (vendor, device, target, path, needs_adapter) in [
+        ("8086", "24fd", Ventura, true, false),
+        ("8086", "24fd", Sonoma, true, true),
+        ("168c", "002b", HighSierra, true, false),
+        ("168c", "002b", HighSierra, false, true),
+        ("168c", "0036", HighSierra, true, true),
+        ("168c", "002a", BigSur, true, true),
+        ("14e4", "43a3", Ventura, false, true),
+        ("14e4", "43a3", Ventura, true, false),
+        ("10ec", "b822", Catalina, true, true),
+        ("10ec", "b822", BigSur, true, true),
+    ] {
+        let nic = p.wifi.as_mut().unwrap();
+        nic.vendor_id = Some(vendor.into());
+        nic.device_id = Some(device.into());
+        nic.pci_path = path.then(|| "PciRoot(0x0)/Pci(0x1c,0x0)/Pci(0x0,0x0)".into());
+        let report = compatibility::assess(&p, Some(target));
+        let plan = build(&p, target);
+        let issue = report.notes.iter().find(|note| note.title == warning);
+        assert_eq!(issue.is_some(), needs_adapter, "report {device} {target:?}");
+        assert_eq!(plan.notes.iter().any(|note| note.title == warning), needs_adapter, "EFI {device} {target:?}");
+        if vendor == "10ec" {
+            let wifi = report.components.iter().find(|c| c.component == "wifi").unwrap();
+            assert_eq!(wifi.level == app_lib::contracts::SupportLevel::Unsupported, target < BigSur);
+            assert_eq!(issue.unwrap().detail.contains("after installation"), target >= BigSur);
+        }
+    }
+}

@@ -1027,6 +1027,24 @@ fn ethernet_works(profile: &HardwareProfile, focus: MacOsVersion) -> bool {
     })
 }
 
+fn default_airport_itlwm(profile: &HardwareProfile, target: MacOsVersion) -> bool {
+    if kext_catalog::airport_itlwm_id(target).is_none() {
+        return false;
+    }
+    let options = super::model::BuildOptions {
+        target,
+        ..Default::default()
+    };
+    let ctx = planner::PlanContext::new(profile, &options);
+    let Ok(display) = planner::graphics::choose_display(&ctx) else {
+        return false;
+    };
+    let candidates = planner::smbios::candidates(&ctx, &display);
+    planner::smbios::choose(&candidates, target).is_some_and(|choice| {
+        planner::smbios::secure_boot_model(&ctx, &display, choice.model, choice.board_id_skip) != "Disabled"
+    })
+}
+
 fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Component> {
     let mut out = Vec::new();
     for nic in &profile.ethernet {
@@ -1055,12 +1073,14 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
         ));
     }
     let mut wifi_in_recovery = false;
+    let mut wifi_after_install = false;
     if let Some(nic) = &profile.wifi {
         let info = device_db::wifi_info(nic);
         let mut notes = info.notes.clone();
         let level = match info.driver {
             WifiDriver::IntelItlwm => {
-                let airport = kext_catalog::airport_itlwm_id(focus).is_some();
+                let airport = default_airport_itlwm(profile, focus);
+                wifi_after_install = !airport;
                 wifi_in_recovery = airport;
                 notes.insert(
                     0,
@@ -1076,8 +1096,13 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
             }
             WifiDriver::Broadcom { native_max, .. } => {
                 if focus <= native_max {
-                    wifi_in_recovery = true;
-                    SupportLevel::Supported
+                    wifi_in_recovery = info.properties_available(nic);
+                    if wifi_in_recovery {
+                        SupportLevel::Supported
+                    } else {
+                        notes.push("Set the Wi-Fi PCI path so the EFI can apply the required device properties.".into());
+                        SupportLevel::Partial
+                    }
                 } else {
                     notes.insert(
                         0,
@@ -1089,21 +1114,34 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
                     SupportLevel::Partial
                 }
             }
-            // AirPortAtheros40 is native or injected by OpenCore up to Big
-            // Sur, so it also works in Recovery there (device_db).
             WifiDriver::AtherosLegacy => {
-                if focus <= MacOsVersion::BigSur {
-                    wifi_in_recovery = true;
+                wifi_in_recovery = info.native_in_recovery(nic, focus);
+                if wifi_in_recovery {
                     SupportLevel::Supported
                 } else {
+                    notes.push("The default EFI cannot provide this card in Recovery on this configuration.".into());
                     SupportLevel::Partial
                 }
             }
-            WifiDriver::RealtekRtw88 => SupportLevel::Partial,
+            WifiDriver::RealtekRtw88 => {
+                wifi_after_install = info.min_macos.is_none_or(|min| focus >= min);
+                if wifi_after_install {
+                    SupportLevel::Partial
+                } else {
+                    SupportLevel::Unsupported
+                }
+            }
             WifiDriver::Unsupported => SupportLevel::Unsupported,
         };
         let mut c = component("wifi", info.chip.clone(), level, notes);
-        if level == SupportLevel::Unsupported {
+        if let Some(min) = info.min_macos.filter(|min| focus < *min) {
+            c.issues.push(note(
+                NoteLevel::Warning,
+                "wifi",
+                "Wi-Fi driver unavailable on this release",
+                &format!("{} needs {} or newer.", info.chip, min.display_name()),
+            ));
+        } else if level == SupportLevel::Unsupported {
             c.issues.push(note(
                 NoteLevel::Warning,
                 "wifi",
@@ -1125,12 +1163,7 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
             "The installer downloads macOS from Apple, but no network adapter here works in macOS Recovery. \
              Connect a supported Ethernet adapter (use a CDC-ECM/NCM class or supported Realtek RTL8153/RTL8156 USB adapter) for the install.",
         );
-        if profile
-            .wifi
-            .as_ref()
-            .is_some_and(|n| device_db::wifi_driver(n) != WifiDriver::Unsupported)
-            && profile.ethernet.is_empty()
-        {
+        if wifi_after_install {
             issue.detail.push_str(" Wi-Fi works after installation.");
         }
         if let Some(first) = out.first_mut() {
@@ -1948,7 +1981,7 @@ mod tests {
         // Intel Wi-Fi without Ethernet: no network in Recovery on Sequoia.
         assert!(r.notes.iter().any(|n| n.component == "network"));
         let sonoma = assess(&p, Some(MacOsVersion::Sonoma));
-        assert!(!sonoma.notes.iter().any(|n| n.component == "network"));
+        assert!(sonoma.notes.iter().any(|n| n.component == "network"));
         assert!(r
             .notes
             .iter()
