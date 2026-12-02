@@ -3,7 +3,7 @@ import { Copy, RefreshCw } from 'lucide-react';
 import { ErrorPanel } from '../components/feedback/ErrorPanel';
 import { NotesList } from '../components/feedback/NotesList';
 import { EmptyState } from '../components/feedback/States';
-import { ExportEfiButton } from '../components/review/ExportEfiButton';
+import { BuildExports } from '../components/review/ExportEfiButton';
 import { IdentityCard } from '../components/review/IdentityCard';
 import { Badge, type Tone } from '../components/ui/Badge';
 import { Banner } from '../components/ui/Banner';
@@ -181,7 +181,7 @@ export default function Review() {
         )}
 
         <Section title={t('review.export')} description={t('review.exportHint')}>
-          <ExportEfiButton efiPath={result.efiPath} />
+          <BuildExports efiPath={result.efiPath} driver={result.plan.externalGraphics} />
         </Section>
 
         {verdict === 'failed' && (

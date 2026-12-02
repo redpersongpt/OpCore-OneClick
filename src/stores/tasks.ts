@@ -8,13 +8,14 @@ export const TASK_KINDS = {
   build: 'efi-build',
   recovery: 'recovery-download',
   flash: 'usb-flash',
+  graphics: 'graphics-download',
 } as const;
 
 /**
  * Task kinds the user may cancel. A USB write is never offered: once the
  * drive is being erased, stopping half way only leaves it unusable.
  */
-export const CANCELLABLE_KINDS: readonly string[] = [TASK_KINDS.scan, TASK_KINDS.build, TASK_KINDS.recovery];
+export const CANCELLABLE_KINDS: readonly string[] = [TASK_KINDS.scan, TASK_KINDS.build, TASK_KINDS.recovery, TASK_KINDS.graphics];
 
 /** "requested": task_cancel was sent; "refused": the backend said the task can no longer be stopped. */
 export type CancelState = 'requested' | 'refused';

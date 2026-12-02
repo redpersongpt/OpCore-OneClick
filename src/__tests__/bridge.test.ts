@@ -80,6 +80,7 @@ describe('api wrappers', () => {
     await api.checkCompatibility(p, '15');
     await api.flashUsb('/dev/sdb', '/efi', 'tok', null);
     await api.exportEfi('/efi', '/dest');
+    await api.exportGraphicsPackages('whatever_xe', '/target');
     await api.taskCancel('t1');
     await api.getCachedRecoveryInfo('26');
     await api.logGetTail();
@@ -87,6 +88,7 @@ describe('api wrappers', () => {
       ['check_compatibility', { profile: p, target: '15' }],
       ['flash_usb', { device: '/dev/sdb', efiPath: '/efi', token: 'tok', recovery: null }],
       ['export_efi', { efiPath: '/efi', destination: '/dest' }],
+      ['export_graphics_packages', { driver: 'whatever_xe', destination: '/target' }],
       ['task_cancel', { taskId: 't1' }],
       ['get_cached_recovery_info', { version: '26' }],
       ['log_get_tail', { lines: null }],

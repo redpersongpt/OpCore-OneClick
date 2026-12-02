@@ -220,6 +220,50 @@ pub async fn export_efi(efi_path: String, destination: String) -> Result<String,
     .await
 }
 
+#[tauri::command]
+pub async fn export_graphics_packages(
+    driver: crate::domain::gpu_db::ExternalDriver,
+    destination: String,
+    task_registry: State<'_, Arc<TaskRegistry>>,
+    paths: State<'_, AppPaths>,
+) -> Result<String, AppError> {
+    let downloader = Downloader::new(paths.cache.clone())?;
+    let (id, cancel) = task_registry.create("graphics-download").await;
+    let (tx, mut rx) = tokio::sync::watch::channel((String::new(), 0.0));
+    let stage = build::graphics_packages::stage(
+        Path::new(&destination),
+        crate::domain::kext_catalog::graphics_packages(driver),
+        &downloader,
+        &cancel,
+        move |name, fraction| {
+            tx.send_replace((name.to_owned(), fraction));
+        },
+    );
+    let progress = async {
+        while rx.changed().await.is_ok() {
+            let (name, fraction) = rx.borrow_and_update().clone();
+            task_registry.update_progress(&id, fraction, Some(name)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        }
+    };
+    let result = build::guarded(async {
+        let (staging, ()) = tokio::join!(stage, progress);
+        let staging = staging?;
+        task_registry.set_cancellable(&id, false).await;
+        cancel.check()?;
+        blocking(move || staging.commit())
+            .await
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await;
+    match &result {
+        Ok(_) => task_registry.complete(&id).await,
+        Err(e) if e.code == "TASK_CANCELLED" => {}
+        Err(e) => task_registry.fail(&id, &e.message).await,
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

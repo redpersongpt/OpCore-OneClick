@@ -16,6 +16,7 @@ const KIND_LABEL: Record<string, MessageKey> = {
   [TASK_KINDS.build]: 'task.kind.build',
   [TASK_KINDS.recovery]: 'task.kind.recovery',
   [TASK_KINDS.flash]: 'task.kind.flash',
+  [TASK_KINDS.graphics]: 'task.kind.graphics',
 };
 
 const AUTO_HIDE_MS = 4000;

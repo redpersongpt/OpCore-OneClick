@@ -63,6 +63,7 @@ pub fn run() {
             commands::efi::build_efi,
             commands::efi::validate_efi,
             commands::efi::export_efi,
+            commands::efi::export_graphics_packages,
             // Disk
             commands::disk::list_usb_devices,
             commands::disk::get_disk_info,

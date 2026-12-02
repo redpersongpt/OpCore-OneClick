@@ -494,6 +494,11 @@ export const en = {
   'review.override': 'Continue anyway (expert)',
   'review.toDeploy': 'Create the USB installer',
 
+  'task.kind.graphics': 'Graphics package download',
+  'graphics.button': 'Save graphics packages…',
+  'graphics.pick': 'Choose a folder for the post-install graphics packages',
+  'graphics.done': 'Graphics packages saved to {path}',
+  'graphics.failed': 'Could not save the graphics packages',
   'export.button': 'Export EFI…',
   'export.pick': 'Choose a folder for the EFI',
   'export.done': 'EFI exported to {path}',

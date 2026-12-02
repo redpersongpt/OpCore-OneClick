@@ -1,7 +1,7 @@
 import { CheckCircle2, ExternalLink, LifeBuoy, RotateCcw } from 'lucide-react';
 import { guideFor, POST_INSTALL } from '../content/postInstall';
 import { NotesList } from '../components/feedback/NotesList';
-import { ExportEfiButton } from '../components/review/ExportEfiButton';
+import { BuildExports } from '../components/review/ExportEfiButton';
 import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
 import { Section } from '../components/ui/Section';
@@ -89,7 +89,7 @@ export default function Complete() {
       </Section>
 
       <div className="flex flex-wrap items-start justify-between gap-3 border-t border-line pt-4">
-        {result ? <ExportEfiButton efiPath={result.efiPath} /> : <span />}
+        {result ? <BuildExports efiPath={result.efiPath} driver={result.plan.externalGraphics} /> : <span />}
         <div className="flex gap-2">
           <Button icon={<LifeBuoy />} onClick={() => openTroubleshoot(true)}>
             {t('nav.troubleshoot')}

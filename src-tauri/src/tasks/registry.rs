@@ -19,7 +19,6 @@ const MAX_FINISHED_TASKS: usize = 50;
 /// into a success.
 pub struct TaskRegistry {
     tasks: RwLock<HashMap<String, TaskState>>,
-    tokens: RwLock<HashMap<String, CancellationToken>>,
     app: AppHandle,
 }
 
@@ -32,6 +31,7 @@ struct TaskState {
     detail: Option<serde_json::Value>,
     /// False while a step that must not be interrupted is running (disk writes).
     cancellable: bool,
+    token: CancellationToken,
     created: Instant,
     last_update: Instant,
 }
@@ -39,6 +39,17 @@ struct TaskState {
 impl TaskState {
     fn is_running(&self) -> bool {
         matches!(self.status, TaskStatus::Running)
+    }
+
+    fn interrupt(&mut self, status: TaskStatus, message: &str) -> bool {
+        if !self.is_running() || !self.cancellable {
+            return false;
+        }
+        self.token.cancel();
+        self.status = status;
+        self.message = Some(message.into());
+        self.last_update = Instant::now();
+        true
     }
 
     fn to_update(&self) -> TaskUpdate {
@@ -70,7 +81,6 @@ impl TaskRegistry {
     pub fn new(app: AppHandle) -> Arc<Self> {
         let registry = Arc::new(Self {
             tasks: RwLock::new(HashMap::new()),
-            tokens: RwLock::new(HashMap::new()),
             app,
         });
 
@@ -102,6 +112,7 @@ impl TaskRegistry {
             message: None,
             detail: None,
             cancellable: true,
+            token: token.clone(),
             created: now,
             last_update: now,
         };
@@ -111,7 +122,6 @@ impl TaskRegistry {
             prune_finished(&mut tasks);
             tasks.insert(task_id.clone(), state);
         }
-        self.tokens.write().await.insert(task_id.clone(), token.clone());
 
         self.emit_update(&task_id).await;
         (task_id, token)
@@ -163,18 +173,12 @@ impl TaskRegistry {
     /// Cancel a running task. Returns false when the task is unknown, already
     /// finished, or currently in a step that cannot be interrupted.
     pub async fn cancel(&self, task_id: &str) -> bool {
-        {
-            let tasks = self.tasks.read().await;
-            match tasks.get(task_id) {
-                Some(state) if state.is_running() && state.cancellable => {}
-                _ => return false,
-            }
+        let cancelled = self.tasks.write().await.get_mut(task_id)
+            .is_some_and(|state| state.interrupt(TaskStatus::Cancelled, "Cancelled by user"));
+        if cancelled {
+            self.emit_update(task_id).await;
         }
-        if let Some(token) = self.tokens.read().await.get(task_id) {
-            token.cancel();
-        }
-        self.finish(task_id, TaskStatus::Cancelled, Some("Cancelled by user".into())).await;
-        true
+        cancelled
     }
 
     /// List all current tasks, oldest first.
@@ -224,35 +228,24 @@ impl TaskRegistry {
         };
         if changed {
             self.emit_update(task_id).await;
-            self.tokens.write().await.remove(task_id);
         }
     }
 
     /// Watchdog: fail tasks that stopped reporting progress. The token is
     /// cancelled first so the worker stops instead of finishing later.
     async fn check_stalled(&self) {
-        let now = Instant::now();
-        let stalled: Vec<String> = {
-            let tasks = self.tasks.read().await;
-            tasks
-                .values()
-                .filter(|s| s.is_running() && s.cancellable)
-                .filter(|s| now.duration_since(s.last_update) > stall_threshold(&s.kind))
-                .map(|s| s.task_id.clone())
-                .collect()
+        let stalled = {
+            let mut tasks = self.tasks.write().await;
+            let now = Instant::now();
+            tasks.values_mut().filter_map(|state| {
+                let expired = now.duration_since(state.last_update) > stall_threshold(&state.kind);
+                (expired && state.interrupt(TaskStatus::Failed, "The operation stopped responding (no progress for too long)."))
+                    .then(|| state.task_id.clone())
+            }).collect::<Vec<_>>()
         };
-
-        for task_id in stalled {
-            log::warn!("Task {task_id} stalled, marking as failed");
-            if let Some(token) = self.tokens.read().await.get(&task_id) {
-                token.cancel();
-            }
-            self.finish(
-                &task_id,
-                TaskStatus::Failed,
-                Some("The operation stopped responding (no progress for too long).".into()),
-            )
-            .await;
+        for id in stalled {
+            tracing::warn!(task = %id, "task stopped reporting progress");
+            self.emit_update(&id).await;
         }
     }
 
@@ -281,5 +274,29 @@ fn prune_finished(tasks: &mut HashMap<String, TaskState>) {
     let excess = finished.len() - MAX_FINISHED_TASKS;
     for (_, id) in finished.into_iter().take(excess) {
         tasks.remove(&id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancellation_and_the_final_save_are_mutually_exclusive() {
+        let token = CancellationToken::new();
+        let now = Instant::now();
+        let mut state = TaskState {
+            task_id: "1".into(), kind: "graphics-download".into(),
+            status: TaskStatus::Running, progress: None, message: None, detail: None,
+            cancellable: false, token: token.clone(), created: now, last_update: now,
+        };
+        assert!(!state.interrupt(TaskStatus::Cancelled, "cancelled"));
+        assert!(!state.interrupt(TaskStatus::Failed, "stalled"));
+        assert!(!token.is_cancelled());
+        state.cancellable = true;
+        assert!(state.interrupt(TaskStatus::Cancelled, "cancelled"));
+        assert!(token.is_cancelled());
+        assert!(!state.interrupt(TaskStatus::Failed, "stalled"));
+        assert_eq!(state.status, TaskStatus::Cancelled);
     }
 }

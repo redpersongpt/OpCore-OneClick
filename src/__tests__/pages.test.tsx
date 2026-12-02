@@ -8,6 +8,7 @@ import type { DiskInfo } from '../bridge/types';
 const api = vi.hoisted(() => ({
   scanHardware: vi.fn(),
   importProfile: vi.fn(),
+  exportGraphicsPackages: vi.fn(),
   checkCompatibility: vi.fn(),
   logGetSessionId: vi.fn(),
   logGetTail: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => dialog);
 const shell = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('@tauri-apps/plugin-shell', () => shell);
 
+import { BuildExports } from '../components/review/ExportEfiButton';
 import { ErrorPanel } from '../components/feedback/ErrorPanel';
 import { I18nProvider } from '../i18n';
 import Build from '../pages/Build';
@@ -67,6 +69,27 @@ beforeEach(() => {
   dialog.open.mockReset();
   shell.open.mockReset();
   useApp.setState({ settingsOpen: false, info: null, update: null, updateError: null, persisted: null });
+});
+
+describe('Graphics package export', () => {
+  it('saves the packages for the selected driver after the folder picker returns', async () => {
+    dialog.open.mockResolvedValueOnce(null).mockResolvedValueOnce('/usb');
+    api.exportGraphicsPackages.mockResolvedValue('/usb/OpenCore-Graphics');
+    renderEn(<BuildExports efiPath="/build" driver="whatever_xe" />);
+    const button = screen.getByRole('button', { name: 'Save graphics packages…' });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(api.exportGraphicsPackages).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(await screen.findByText('Graphics packages saved to /usb/OpenCore-Graphics')).toBeInTheDocument();
+    expect(api.exportGraphicsPackages).toHaveBeenCalledWith('whatever_xe', '/usb');
+  });
+
+  it('only offers the EFI export on a native graphics build', () => {
+    renderEn(<BuildExports efiPath="/build" driver={null} />);
+    expect(screen.getByRole('button', { name: 'Export EFI…' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save graphics packages…' })).toBeNull();
+  });
 });
 
 describe('Scan page', () => {

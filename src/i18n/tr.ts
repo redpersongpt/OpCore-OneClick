@@ -496,6 +496,11 @@ export const tr: Record<MessageKey, string> = {
   'review.override': 'Yine de devam et (uzman)',
   'review.toDeploy': 'USB yükleyiciyi oluştur',
 
+  'task.kind.graphics': 'Grafik paketi indirmesi',
+  'graphics.button': 'Grafik paketlerini kaydet…',
+  'graphics.pick': 'Kurulum sonrası grafik paketleri için bir klasör seçin',
+  'graphics.done': 'Grafik paketleri {path} klasörüne kaydedildi.',
+  'graphics.failed': 'Grafik paketleri kaydedilemedi',
   'export.button': "EFI'yi dışa aktar…",
   'export.pick': 'EFI için bir klasör seçin',
   'export.done': 'EFI dışa aktarıldı: {path}',

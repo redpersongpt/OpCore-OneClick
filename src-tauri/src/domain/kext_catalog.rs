@@ -70,6 +70,29 @@ macro_rules! gh_release {
     };
 }
 
+pub fn graphics_packages(driver: super::gpu_db::ExternalDriver) -> &'static [Pin] {
+    use super::gpu_db::ExternalDriver;
+    match driver {
+        ExternalDriver::NvidiaMetal => &[Pin {
+            version: "3.1",
+            url: gh_release!("nullmoth/nvidia-macos-driver", "v3.1", "nullmoth-nvidia-3.1.tar.gz"),
+            sha256: "e59b3183c53c9946fd123613bb06536a4a5c587120cb5383e62db6f1f672e4a1",
+        }],
+        ExternalDriver::WhateverXe => &[
+            Pin {
+                version: "0.8.7",
+                url: gh_release!("b00t0x/WhateverXe", "0.8.7", "WhateverXe-0.8.7-RELEASE.zip"),
+                sha256: "0d4de812b16fd5cce661383a40db1c064d31fcd612858a04536bd29d9d3773b9",
+            },
+            Pin {
+                version: "0.4.6",
+                url: gh_release!("b00t0x/WhateverXe-Graphics", "v0.4.6", "WhateverXe-Graphics-0.4.6.pkg"),
+                sha256: "70d5045937c3d34dabf6c5b7faf001bec904f6c64b6c1d4d0d350bea62200933",
+            },
+        ],
+    }
+}
+
 /// OpenCore-Legacy-Patcher payloads, pinned to commit e5af65f (2026-10-05).
 macro_rules! oclp_payload {
     ($path:literal) => {

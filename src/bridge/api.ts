@@ -61,6 +61,9 @@ export const api = {
   validateEfi: (path: string) => call<ValidationResult>('validate_efi', { path }),
   exportEfi: (efiPath: string, destination: string) => call<string>('export_efi', { efiPath, destination }),
 
+  exportGraphicsPackages: (driver: NonNullable<BuildPlan['externalGraphics']>, destination: string) =>
+    call<string>('export_graphics_packages', { driver, destination }),
+
   // Disks
   listUsbDevices: () => call<DiskInfo[]>('list_usb_devices'),
   getDiskInfo: (device: string) => call<DiskInfo>('get_disk_info', { device }),

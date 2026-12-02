@@ -9,6 +9,7 @@
 pub mod amd;
 pub mod assemble;
 pub mod export;
+pub mod graphics_packages;
 pub mod kexts;
 pub mod manifest;
 pub mod pipeline;
