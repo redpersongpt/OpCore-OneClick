@@ -267,3 +267,20 @@ fn i2c_keyboard_shares_input_drivers_with_other_devices() {
         assert_eq!(plan.kexts.iter().any(|k| k.bundle == "VoodooPS2Controller.kext"), bus == InputBus::Ps2);
     }
 }
+
+#[test]
+fn touchscreen_gpio_follows_the_bus_even_with_a_usb_keyboard() {
+    use app_lib::domain::model::{InputBus, ProfileInput};
+
+    let mut profile = fixture("kabyr_i58250u_s510ua");
+    for bus in [Some(InputBus::I2c), Some(InputBus::Usb), Some(InputBus::Smbus), None] {
+        profile.input = ProfileInput {
+            keyboard_bus: InputBus::Usb, has_touchscreen: true, touchscreen_bus: bus, ..Default::default()
+        };
+        let plan = build(&profile, MacOsVersion::Ventura);
+        let hid = plan.kexts.iter().any(|k| k.bundle == "VoodooI2CHID.kext" && k.enabled);
+        assert_eq!(hid, bus != Some(InputBus::Smbus));
+        assert_eq!(plan.ssdts.iter().any(|s| s.file_name == "SSDT-GPI0.aml"), bus == Some(InputBus::I2c));
+        assert_eq!(plan.notes.iter().any(|n| n.title == "I2C input devices"), bus == Some(InputBus::I2c));
+    }
+}

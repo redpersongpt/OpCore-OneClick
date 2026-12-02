@@ -2180,7 +2180,8 @@ fn input(ctx: &PlanContext, plan: &mut BuildPlan) {
     // A keyboard or touchscreen can share the HID satellite of an I2C
     // touchpad. AlpsHID supplies its own copy of the same bundle.
     let hid_present = plan.kexts.iter().any(|k| k.enabled && k.bundle == "VoodooI2CHID.kext");
-    if (i2c_keyboard || inp.has_touchscreen) && !hid_present {
+    let hid_screen = inp.has_touchscreen && !matches!(inp.touchscreen_bus, Some(InputBus::Ps2 | InputBus::Smbus));
+    if (i2c_keyboard || hid_screen) && !hid_present {
         let input_taken = plan.kexts.iter().any(|k| {
             k.enabled && k.plugins.iter().any(|p| p.enabled && p.bundle.eq_ignore_ascii_case("VoodooInput.kext"))
         });
@@ -2191,7 +2192,9 @@ fn input(ctx: &PlanContext, plan: &mut BuildPlan) {
             kext("VoodooI2C", "VoodooI2CHID.kext", format!("HID driver for the {device}."))
                 .required_if(i2c_keyboard),
         );
-        input_gpio_note(ctx, plan);
+        if i2c_keyboard || inp.touchscreen_bus == Some(InputBus::I2c) {
+            input_gpio_note(ctx, plan);
+        }
     }
 }
 
@@ -2965,6 +2968,7 @@ mod tests {
             touchpad_vendor: Some(TouchpadVendor::Elan),
             touchpad_hid: Some("ELAN0662".into()),
             has_touchscreen: false,
+            touchscreen_bus: None,
         };
         p.wifi = Some(pci("8086", "9df0", Some(WIFI_PATH)));
         p.bluetooth = Some(usb_dev("8087", "0aaa"));
@@ -3088,6 +3092,7 @@ mod tests {
             touchpad_vendor: Some(vendor),
             touchpad_hid: hid.map(str::to_string),
             has_touchscreen: false,
+            touchscreen_bus: None,
         };
         p
     }
@@ -3168,6 +3173,7 @@ mod tests {
             touchpad_vendor: Some(TouchpadVendor::Elan),
             touchpad_hid: Some("ELAN0712".into()),
             has_touchscreen: false,
+            touchscreen_bus: None,
         };
         p.audio = Some(codec(ALC256));
         let plan = run(&p, Sonoma, "MacBookPro16,2");

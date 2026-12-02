@@ -684,7 +684,8 @@ fn laptop_input(ctx: &PlanContext, have_tables: bool, s: &mut Selection) {
          gated on Windows (I2C trackpads, keys) are enabled.",
     );
     let i2c = ctx.profile.input.keyboard_bus == InputBus::I2c
-        || ctx.profile.input.touchpad_bus == Some(InputBus::I2c);
+        || ctx.profile.input.touchpad_bus == Some(InputBus::I2c)
+        || (ctx.profile.input.has_touchscreen && ctx.profile.input.touchscreen_bus == Some(InputBus::I2c));
     if ctx.is_amd() {
         s.push(xosi);
         return;

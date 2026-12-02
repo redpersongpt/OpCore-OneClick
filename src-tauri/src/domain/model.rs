@@ -492,6 +492,8 @@ pub struct ProfileInput {
     /// ACPI _HID of the I2C touchpad (e.g. "SYNA2B33", "ELAN0662").
     pub touchpad_hid: Option<String>,
     pub has_touchscreen: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touchscreen_bus: Option<InputBus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, Default)]

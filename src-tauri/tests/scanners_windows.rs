@@ -72,5 +72,6 @@ fn composite_i2c_device_keeps_keyboard_and_touch_collections() {
     assert_eq!(profile.input.keyboard_bus, InputBus::I2c);
     assert_eq!(profile.input.touchpad_bus, Some(InputBus::I2c));
     assert!(profile.input.has_touchscreen);
+    assert_eq!(profile.input.touchscreen_bus, Some(InputBus::I2c));
     assert_eq!(scan.input.len(), 3);
 }

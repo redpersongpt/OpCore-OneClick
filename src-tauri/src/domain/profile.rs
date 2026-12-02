@@ -757,12 +757,12 @@ fn input(devices: &[InputDevice], laptop: bool) -> ProfileInput {
                 .filter(|d| laptop && d.kind == InputKind::Mouse && d.bus == "ps2")
                 .min_by_key(|d| d.hardware_id.is_none())
         });
-    let has_touchscreen = devices.iter().filter(builtin).any(|d| {
+    let touchscreen = devices.iter().filter(builtin).filter(|d| {
         d.kind == InputKind::Touchscreen
             || (d.kind == InputKind::Other
                 && d.bus == "i2c"
                 && d.hardware_id.as_deref().is_some_and(is_touchscreen_hid))
-    });
+    }).min_by_key(|d| bus_rank(input_bus(&d.bus)));
     ProfileInput {
         keyboard_bus,
         touchpad_bus: touchpad.map(|t| input_bus(&t.bus).unwrap_or_default()),
@@ -772,7 +772,8 @@ fn input(devices: &[InputDevice], laptop: bool) -> ProfileInput {
             .and_then(|t| t.hardware_id.clone())
             .map(|h| h.trim().to_ascii_uppercase())
             .filter(|h| !h.is_empty()),
-        has_touchscreen,
+        has_touchscreen: touchscreen.is_some(),
+        touchscreen_bus: touchscreen.and_then(|d| input_bus(&d.bus)),
     }
 }
 
@@ -1468,6 +1469,25 @@ mod tests {
     use super::fixtures::*;
     use super::*;
     use crate::contracts::{ChassisInfo, DetectedHardware};
+
+    #[test]
+    fn touchscreen_transport_follows_the_panel() {
+        let screen = |bus: &str| InputDevice {
+            bus: bus.into(),
+            kind: InputKind::Touchscreen,
+            ..Default::default()
+        };
+        for devices in [vec![screen("usb"), screen("i2c")], vec![screen("i2c"), screen("usb")]] {
+            let selected = input(&devices, true);
+            assert!(selected.has_touchscreen);
+            assert_eq!(selected.touchscreen_bus, Some(InputBus::I2c));
+        }
+        assert_eq!(input(&[screen("usb")], false).touchscreen_bus, Some(InputBus::Usb));
+        let unknown = input(&[screen("unknown")], true);
+        assert!(unknown.has_touchscreen);
+        assert_eq!(unknown.touchscreen_bus, None);
+        assert!(!input(&[screen("bluetooth")], true).has_touchscreen);
+    }
 
     #[test]
     fn windows_z390_desktop() {

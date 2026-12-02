@@ -471,7 +471,16 @@ function InputSection({ profile, edit }: { profile: HardwareProfile; edit: Edit 
             )}
           </Field>
         </Grid>
-        <Toggle checked={input.hasTouchscreen} onChange={(hasTouchscreen) => setInput({ hasTouchscreen })} label={t('hardware.touchscreen')} />
+        <Field label={t('hardware.touchscreenBus')}>
+          {(id) => (
+            <Select<InputBus | ''>
+              id={id}
+              value={input.hasTouchscreen ? input.touchscreenBus ?? 'unknown' : ''}
+              options={[{ value: '', label: t('hardware.noTouchscreen') }, ...inputBusOptions(t)]}
+              onChange={(bus) => setInput({ hasTouchscreen: bus !== '', touchscreenBus: bus || null })}
+            />
+          )}
+        </Field>
       </div>
     </Section>
   );

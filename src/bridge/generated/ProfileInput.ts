@@ -6,4 +6,4 @@ export type ProfileInput = { keyboardBus: InputBus, touchpadBus: InputBus | null
 /**
  * ACPI _HID of the I2C touchpad (e.g. "SYNA2B33", "ELAN0662").
  */
-touchpadHid: string | null, hasTouchscreen: boolean, };
+touchpadHid: string | null, hasTouchscreen: boolean, touchscreenBus?: InputBus | null, };

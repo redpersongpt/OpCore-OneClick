@@ -148,6 +148,7 @@ impl Machine {
                 touchpad_vendor: self.touchpad.map(|t| t.1),
                 touchpad_hid: self.touchpad.map(|t| t.2.to_string()),
                 has_touchscreen: false,
+                touchscreen_bus: None,
             },
             storage: {
                 let mut s = vec![ProfileStorage {

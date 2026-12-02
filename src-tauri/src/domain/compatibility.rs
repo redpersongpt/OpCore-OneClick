@@ -1256,7 +1256,13 @@ fn input_component(profile: &HardwareProfile) -> Option<Component> {
         }
     }
     if input.has_touchscreen {
-        notes.push("Touchscreen: basic touch through VoodooI2C when it is an I2C device.".into());
+        let description = match input.touchscreen_bus {
+            Some(InputBus::I2c) => "I2C touchscreen: VoodooI2CHID can provide basic touch. The panel may need GPIO interrupt pinning.",
+            Some(InputBus::Usb) => "USB touchscreen: compatible HID digitizers can provide basic touch. Check that the panel's USB port is in the map.",
+            Some(InputBus::Ps2 | InputBus::Smbus) => "Confirm the touchscreen bus in the hardware editor. The reported transport has no touchscreen driver in the plan.",
+            _ => "The touchscreen bus is unknown. Select I2C or USB in the hardware editor if you know how the panel connects.",
+        };
+        notes.push(description.into());
     }
     if !laptop && input.touchpad_bus.is_none() && notes.is_empty() {
         notes.push("USB keyboards and mice work natively.".into());

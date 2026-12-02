@@ -141,7 +141,6 @@ notes:
   [info] smbios: iMac19,1 stops at macOS 15.8.1
   [info] gpu: Backlight
   [info] gpu: Display: Intel(R) UHD Graphics 630
-  [info] input: I2C input devices
   [info] acpi: Generic prebuilt SSDTs
   [info] cpu: CFG Lock
   [info] storage: Boot-time TRIM off for Samsung NVMe
