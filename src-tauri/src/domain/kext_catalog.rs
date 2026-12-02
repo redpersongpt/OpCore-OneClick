@@ -8,8 +8,8 @@
 //! ChefKiss releases, taken from the `digest` GitHub publishes for the
 //! release asset). Files that are not GitHub release assets (OCLP payloads,
 //! Dortania, Legacy-Kexts and OpCore-Simplify mirrors) are pinned to a
-//! commit so the URL keeps serving the same bytes, except NootRX's nightly
-//! artifact: its hash is pinned and a replaced artifact fails verification.
+//! commit so the URL keeps serving the same bytes. NootRX uses a particular
+//! published workflow artifact; its id and digest must be refreshed together.
 //!
 //! Catalog ids are stable: the planner refers to them through
 //! `KextSelection::catalog_id`. Variants of one project use a suffix
@@ -244,13 +244,13 @@ static CATALOG: &[KextCatalogEntry] = &[
         repo: "",
         pin: Pin {
             version: "1.0.0",
-            url: "https://nightly.link/ChefKissInc/NootRX/workflows/main/master/Artifacts.zip",
-            sha256: "b02fc85eceb322eb924d59f38c96dd54b13ef92bdb2ae4cd0d278c809d95e417",
+            url: "https://nightly.link/ChefKissInc/NootRX/actions/artifacts/11680595344.zip",
+            sha256: "cd5a376ef9de4ba2a157b28eeda1af8a803e7ea1fee72b5e6749defaa90e69df",
         },
         archive: ArchiveKind::NestedZip,
         latest_asset_regex: "",
         bundles: &["NootRX.kext"],
-        description: "AMD RDNA2 (Navi 21/22/23) dGPU support. Published as a CI artifact; the downloaded archive is pinned by SHA-256 and must be re-pinned when upstream replaces it.",
+        description: "AMD RDNA2 (Navi 21/22/23) dGPU support. The release archive is pinned to its published artifact id and SHA-256.",
     },
     KextCatalogEntry {
         id: "SMCRadeonSensors",
