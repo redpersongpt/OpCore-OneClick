@@ -962,18 +962,14 @@ static CATALOG: &[KextCatalogEntry] = &[
     },
     KextCatalogEntry {
         id: "Feixiao",
-        repo: "thegwchr/Feixiao",
+        repo: "",
         pin: Pin {
             version: "1.0.1",
-            url: gh_release!(
-                "thegwchr/Feixiao",
-                "v1.0.1",
-                "Feixiao_v1.0.1_FBFEB3FE-3540-398D-9A72-D54F7BAB548C.zip"
-            ),
+            url: "https://nullmothsystems.com/mirror/3c18571aa0038487ba713574db0afccaf310763e0be46e9f9aafa00e2f36d982",
             sha256: "3c18571aa0038487ba713574db0afccaf310763e0be46e9f9aafa00e2f36d982",
         },
         archive: ArchiveKind::Zip,
-        latest_asset_regex: r"^Feixiao_v[0-9][0-9.]*_[0-9A-Fa-f-]+\.zip$",
+        latest_asset_regex: "",
         bundles: &["rtw88.kext"],
         description: "Experimental Realtek RTL8822BE/8822CE/8821CE PCIe Wi-Fi (Ethernet-like interface, 11+).",
     },
@@ -1030,18 +1026,14 @@ static CATALOG: &[KextCatalogEntry] = &[
     },
     KextCatalogEntry {
         id: "RealtekBluetoothFirmware",
-        repo: "thegwchr/RealtekBluetoothFirmware",
+        repo: "",
         pin: Pin {
             version: "1.0.2",
-            url: gh_release!(
-                "thegwchr/RealtekBluetoothFirmware",
-                "v1.0.2",
-                "RealtekBluetoothFirmware_v1.0.2_5080405E-068B-3F14-92D7-0F48AB51C52B.zip"
-            ),
+            url: "https://nullmothsystems.com/mirror/d9fc23d9c8d942720d93e687cfff863aee1198a821ca4f089c8d2eae9cab0c61",
             sha256: "d9fc23d9c8d942720d93e687cfff863aee1198a821ca4f089c8d2eae9cab0c61",
         },
         archive: ArchiveKind::Zip,
-        latest_asset_regex: r"^RealtekBluetoothFirmware_v[0-9][0-9.]*_[0-9A-Fa-f-]+\.zip$",
+        latest_asset_regex: "",
         bundles: &["RealtekBluetoothFirmware.kext"],
         description: "Experimental Realtek USB Bluetooth firmware loader.",
     },
