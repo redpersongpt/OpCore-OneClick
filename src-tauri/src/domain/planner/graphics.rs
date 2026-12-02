@@ -188,6 +188,8 @@ enum Usability {
     Native,
     /// Unaccelerated picture until OCLP root patches are applied after install.
     RootPatch,
+    /// Recovery uses the firmware framebuffer until the driver is installed in macOS.
+    AfterInstall,
     /// Driver attaches but the GPU has no display path (Quick Sync / compute).
     Headless,
     Unusable,
@@ -246,7 +248,7 @@ impl View<'_> {
 
     /// The Lilu plugin this GPU asks for on its own.
     fn kext(&self) -> GpuKext {
-        if self.is_virtual() {
+        if self.is_virtual() || self.usability == Usability::AfterInstall {
             return GpuKext::None;
         }
         match self.support.requirement {
@@ -312,6 +314,9 @@ fn gpu_label(gpu: &ProfileGpu) -> String {
 
 fn usability(ctx: &PlanContext, gpu: &ProfileGpu, s: &GpuSupport) -> Usability {
     let target = ctx.target;
+    if !ctx.is_vm && !ctx.legacy_bios && gpu_db::external_driver(gpu, target).is_some() {
+        return Usability::AfterInstall;
+    }
     let reached = s.min_native.is_some_and(|min| target >= min);
     let within = s.max_native.is_none_or(|max| target <= max);
     if s.display_capable && gpu_db::natively_supported_on(gpu, target) {
@@ -363,7 +368,9 @@ fn choose_desktop(ctx: &PlanContext, views: &[View]) -> Option<DisplayPlan> {
     let primary = pick(true, Native)
         .or_else(|| pick(false, Native))
         .or_else(|| pick(true, RootPatch))
-        .or_else(|| pick(false, RootPatch))?;
+        .or_else(|| pick(false, RootPatch))
+        .or_else(|| pick(true, Usability::AfterInstall))
+        .or_else(|| pick(false, Usability::AfterInstall))?;
     let rules = Rules {
         keep_native_dgpus: true,
         allow_headless: true,
@@ -386,9 +393,9 @@ fn choose_laptop(ctx: &PlanContext, views: &[View]) -> Option<DisplayPlan> {
     // `compatibility::can_drive_display`.
     let igpu_enabled = views.iter().any(|v| v.is_igpu() && !v.gpu.disabled);
     let primary = if igpu_enabled {
-        pick(false, Native).or_else(|| pick(false, RootPatch))?
+        pick(false, Native).or_else(|| pick(false, RootPatch)).or_else(|| pick(false, Usability::AfterInstall))?
     } else {
-        pick(true, Native).or_else(|| pick(true, RootPatch))?
+        pick(true, Native).or_else(|| pick(true, RootPatch)).or_else(|| pick(true, Usability::AfterInstall))?
     };
     let rules = Rules {
         keep_native_dgpus: false,
@@ -663,7 +670,7 @@ pub fn apply(ctx: &PlanContext, display: &DisplayPlan, plan: &mut BuildPlan) {
     let imei = imei_device_id(ctx, display, plan);
 
     let mut hide_igpu = false;
-    if let Some(v) = display.igpu.and_then(|i| views.get(i)) {
+    if let Some(v) = display.igpu.and_then(|i| views.get(i)).filter(|v| v.usability != Usability::AfterInstall) {
         if v.is_intel_igpu() {
             if hides_igpu(display, &views, &plan.smbios.model) {
                 hide_igpu = true;
@@ -711,6 +718,9 @@ fn active<'v, 'a>(display: &DisplayPlan, views: &'v [View<'a>]) -> Vec<&'v View<
 }
 
 fn resolve_kext(display: &DisplayPlan, views: &[View]) -> GpuKext {
+    if display.primary.and_then(|i| views.get(i)).is_some_and(|v| v.usability == Usability::AfterInstall) {
+        return GpuKext::None;
+    }
     let active = active(display, views);
     if active.iter().any(|v| v.kext() == GpuKext::NootedRed) {
         return GpuKext::NootedRed;
@@ -1086,6 +1096,13 @@ fn apply_disabled(
         .filter_map(|&i| views.get(i))
         .filter(|v| !v.is_virtual())
         .collect();
+    if kext == GpuKext::None && primary.is_some_and(|v| v.usability == Usability::AfterInstall) {
+        for other in &disabled {
+            plan.notes.push(note(NoteLevel::Warning, format!("Cannot disable the {} in the installer EFI", other.label()),
+                "Set the intended display adapter as primary in the firmware. To power off another GPU, use its firmware setting or an ACPI table for this machine."));
+        }
+        return;
+    }
     let dgpus: Vec<&View> = disabled.iter().copied().filter(|v| v.is_dgpu()).collect();
     let dgpu_enabled = views
         .iter()
@@ -1327,6 +1344,20 @@ fn push_display_notes(
             "The virtual display has no Metal acceleration. VMware Tools adds SVGA resolution support; MacHyperVFramebuffer adds Hyper-V display support. GPU passthrough depends on the hypervisor (Workstation/Player does not provide it).",
         ));
         return;
+    }
+
+    if p.usability == Usability::AfterInstall {
+        if let Some(driver) = gpu_db::external_driver(p.gpu, ctx.target) {
+            plan.external_graphics = Some(driver);
+            plan.notes.push(note(NoteLevel::Warning, format!("Installer display: {label}"), driver.requirements(ctx.target)));
+            let (title, detail) = driver.install_step();
+            plan.post_install.push(note(NoteLevel::Warning, title, detail));
+            if ctx.is_laptop && p.is_dgpu() {
+                plan.notes.push(note(NoteLevel::Warning, "Check the panel connection",
+                    "The laptop must boot with the panel or an external monitor wired to the NVIDIA GPU. A muxless internal panel still needs its own working display controller."));
+            }
+            return;
+        }
     }
 
     let mut detail = match p.kext() {

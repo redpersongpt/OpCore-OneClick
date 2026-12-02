@@ -332,7 +332,7 @@ fn alder_lake_with_rx6900xt_hides_the_xe_igpu() {
 }
 
 #[test]
-fn alder_lake_with_rtx3080_has_no_display_path() {
+fn alder_lake_desktop_chooses_a_driver_available_on_the_target() {
     let p = desktop(
         AlderLake,
         vec![
@@ -341,12 +341,13 @@ fn alder_lake_with_rtx3080_has_no_display_path() {
         ],
     );
     assert_eq!(p.gpus[1].family, GpuFamily::NvidiaModern);
-    let err = fail(&p, Sonoma);
-    assert_eq!(err.code, "NO_DISPLAY_PATH");
-    assert!(err.recoverable);
-    assert!(err.message.contains("RTX 3080"), "{}", err.message);
-    assert!(err.message.contains("no driver"), "{}", err.message);
-    assert!(err.suggestion.unwrap_or_default().contains("RX 580"));
+    let sonoma = run(&p, Sonoma, "iMac20,1");
+    assert_eq!(sonoma.display.primary, Some(0));
+    assert_eq!(sonoma.plan.external_graphics, Some(gpu_db::ExternalDriver::WhateverXe));
+    let sequoia = run(&p, Sequoia, "iMacPro1,1");
+    assert_eq!(sequoia.display.primary, Some(1));
+    assert_eq!(sequoia.plan.external_graphics, Some(gpu_db::ExternalDriver::NvidiaMetal));
+    assert_eq!(fail(&p, Catalina).code, "NO_DISPLAY_PATH");
 }
 
 #[test]
@@ -1358,7 +1359,7 @@ fn skylake_laptop_hd520_by_release() {
 }
 
 #[test]
-fn tiger_lake_laptop_has_no_display_path() {
+fn tiger_lake_hybrid_starts_on_the_internal_xe_panel() {
     let p = laptop(
         TigerLake,
         vec![
@@ -1366,10 +1367,11 @@ fn tiger_lake_laptop_has_no_display_path() {
             nvidia("1f91", "NVIDIA GeForce GTX 1650"),
         ],
     );
-    let err = fail(&p, Sonoma);
-    assert_eq!(err.code, "NO_DISPLAY_PATH");
-    assert!(err.message.contains("Iris Xe"));
-    assert!(err.suggestion.unwrap_or_default().contains("laptop"));
+    let r = run(&p, Sonoma, "MacBookPro16,2");
+    assert_eq!(r.display.primary, Some(0));
+    assert!(r.display.disabled.contains(&1));
+    assert_eq!(r.plan.external_graphics, Some(gpu_db::ExternalDriver::WhateverXe));
+    assert_eq!(fail(&p, Catalina).code, "NO_DISPLAY_PATH");
 }
 
 #[test]
@@ -1381,10 +1383,10 @@ fn laptop_with_mux_amd_dgpu_drives_the_panel_from_it() {
             amd("7340", "Radeon RX 5500M"),
         ],
     );
-    // With the iGPU listed the laptop runs in hybrid mode: no display path.
-    let err = fail(&p, Sonoma);
-    assert_eq!(err.code, "NO_DISPLAY_PATH");
-    assert!(err.suggestion.as_deref().is_some_and(|s| s.contains("MUX")), "{err:?}");
+    // In hybrid mode only the Xe iGPU can drive the internal panel.
+    let hybrid = run(&p, Sonoma, "MacBookPro16,2");
+    assert_eq!(hybrid.display.primary, Some(0));
+    assert!(hybrid.display.disabled.contains(&1));
     // MUX switched to discrete-only mode: the iGPU is off.
     p.gpus[0].disabled = true;
     let r = run(&p, Sonoma, "MacBookPro16,1");
@@ -1890,13 +1892,14 @@ fn check_scenario(profile: &HardwareProfile, options: &BuildOptions) {
             )
         })
         .collect();
-    assert_eq!(gpu_kexts.len(), 1, "{what}: {:?}", plan.kexts);
-    assert!(gpu_kexts[0].required, "{what}");
-    assert_eq!(
-        kext.catalog().map(|(id, _)| id),
-        Some(gpu_kexts[0].catalog_id.as_str()),
-        "{what}"
-    );
+    if plan.external_graphics.is_some() {
+        assert!(gpu_kexts.is_empty(), "{what}");
+        assert_eq!(kext, GpuKext::None, "{what}");
+    } else {
+        assert_eq!(gpu_kexts.len(), 1, "{what}: {:?}", plan.kexts);
+        assert!(gpu_kexts[0].required, "{what}");
+        assert_eq!(kext.catalog().map(|(id, _)| id), Some(gpu_kexts[0].catalog_id.as_str()), "{what}");
+    }
     let mut keys: Vec<&str> = plan
         .boot_args
         .iter()
@@ -1955,7 +1958,7 @@ fn check_scenario(profile: &HardwareProfile, options: &BuildOptions) {
     // An Intel iGPU that is kept gets its framebuffer unless it is hidden.
     if let Some(igpu) = display.igpu {
         let gpu = &profile.gpus[igpu];
-        if gpu.vendor == GpuVendor::Intel && !keys.contains(&"-wegnoigpu") {
+        if gpu.vendor == GpuVendor::Intel && plan.external_graphics.is_none() && !keys.contains(&"-wegnoigpu") {
             assert!(
                 plan.device_properties.iter().any(|e| e.path == IGPU_PATH),
                 "{what}"

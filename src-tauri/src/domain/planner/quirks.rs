@@ -278,7 +278,11 @@ fn booter(ctx: &PlanContext, profile: BooterProfile, plan: &mut BuildPlan) {
     flag(q, "ProtectUefiServices", b.protect_uefi_services);
     flag(q, "ProvideCustomSlide", b.custom_slide);
     flag(q, "RebuildAppleMemoryMap", b.rebuild_memory_map);
-    set(q, "ResizeAppleGpuBars", PlistScalar::Int(b.resize_gpu_bars));
+    let nvidia_installer = ctx.display.as_ref().and_then(|d| d.primary).and_then(|i| ctx.profile.gpus.get(i))
+        .and_then(|gpu| crate::domain::gpu_db::external_driver(gpu, ctx.target))
+        == Some(crate::domain::gpu_db::ExternalDriver::NvidiaMetal);
+    let resize = if nvidia_installer { 0 } else { b.resize_gpu_bars };
+    set(q, "ResizeAppleGpuBars", PlistScalar::Int(resize));
     flag(q, "SetupVirtualMap", b.setup_virtual_map);
     flag(q, "SyncRuntimePermissions", b.sync_runtime_permissions);
 

@@ -1405,6 +1405,7 @@ mod tests {
             source: "opencore".to_string(),
         };
         BuildPlan {
+            external_graphics: None,
             target: MacOsVersion::Sequoia,
             smbios: SmbiosPlan {
                 model: "iMac19,1".to_string(),

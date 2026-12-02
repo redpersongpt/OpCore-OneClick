@@ -425,7 +425,7 @@ pub fn recommended_settings(profile: &HardwareProfile, target: MacOsVersion) -> 
     let legacy_only = compatibility::legacy_boot_only(profile);
     let display = compatibility::display_path(profile, target);
     let display_gpu = match display {
-        DisplayPath::Native(i) | DisplayPath::RootPatch(i) => profile.gpus.get(i),
+        DisplayPath::Native(i) | DisplayPath::RootPatch(i) | DisplayPath::AfterInstall(i, _) => profile.gpus.get(i),
         _ => None,
     };
     let mut list = Checklist {

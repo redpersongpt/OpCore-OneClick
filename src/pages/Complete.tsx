@@ -29,6 +29,7 @@ export default function Complete() {
   const target = result?.target ?? null;
   const option = findOption(report, target);
   const steps = guideFor(POST_INSTALL[lang], {
+    externalGraphics: result?.plan.externalGraphics,
     hasUsbMap: result?.plan.kexts.some((k) => k.enabled && k.bundle === 'UTBMap.kext'),
     needsRootPatch: option?.needsRootPatch ?? false,
     tahoe: target === '26',

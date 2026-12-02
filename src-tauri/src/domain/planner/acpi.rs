@@ -756,12 +756,14 @@ fn panel_pnlf_uid(ctx: &PlanContext, display: &DisplayPlan, plan: &BuildPlan) ->
     if let Some(i) = gpus.iter().position(|g| g.is_igpu) {
         let igpu = &gpus[i];
         let drives_panel = display.primary == Some(i) && !display.igpu_headless;
-        let usable = drives_panel
-            && !igpu.disabled
-            && !display.disabled.contains(&i)
-            && !igpu_disabled_in_plan(igpu, plan)
-            && gpu_db::support(igpu).display_capable;
-        return if usable { pnlf_uid(igpu.family) } else { None };
+        if !drives_panel || igpu.disabled || display.disabled.contains(&i) || igpu_disabled_in_plan(igpu, plan) {
+            return None;
+        }
+        // Modern Intel panels use the Coffee Lake and newer PNLF device.
+        if gpu_db::external_driver(igpu, ctx.target) == Some(gpu_db::ExternalDriver::WhateverXe) {
+            return Some(19);
+        }
+        return gpu_db::support(igpu).display_capable.then(|| pnlf_uid(igpu.family)).flatten();
     }
     if !gpus.is_empty() || !ctx.is_intel() {
         // The panel is on a dGPU (e.g. Clarksfield), which needs no PNLF here.

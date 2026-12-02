@@ -733,6 +733,7 @@ pub fn validate(profile: &HardwareProfile, options: &BuildOptions) -> Result<(),
 
 pub fn empty_plan(target: MacOsVersion) -> BuildPlan {
     BuildPlan {
+        external_graphics: None,
         target,
         smbios: SmbiosPlan {
             model: String::new(),

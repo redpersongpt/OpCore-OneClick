@@ -1009,4 +1009,7 @@ pub struct BuildPlan {
     pub notes: Vec<PlanNote>,
     /// Steps the user must do after installing (USB map, root patches, ...).
     pub post_install: Vec<PlanNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(inline)]
+    pub external_graphics: Option<super::gpu_db::ExternalDriver>,
 }

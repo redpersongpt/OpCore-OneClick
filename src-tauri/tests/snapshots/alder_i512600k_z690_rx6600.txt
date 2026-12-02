@@ -11,7 +11,7 @@ releases:
   10.13 unsupported | err TARGET_BELOW_CPU_MINIMUM (recoverable)
   10.14 unsupported | err TARGET_BELOW_CPU_MINIMUM (recoverable)
   10.15 unsupported | err NO_DISPLAY_PATH (recoverable)
-  11    unsupported | err NO_DISPLAY_PATH (recoverable)
+  11    expert      | ok MacPro7,1 sbm=Default csr=00000000 gpu=none kexts=9 ssdts=3
   12    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=11 ssdts=3
   13    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=12 ssdts=3
   14    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=12 ssdts=3

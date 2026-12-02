@@ -163,10 +163,12 @@ pub fn check(run: &FixtureRun, t: &TargetRun, plan: &BuildPlan, out: &mut Failur
         .as_ref()
         .and_then(|d| graphics::gpu_kext(&ctx, d).catalog())
         .map(|(id, _)| id);
-    if gpu_kexts.len() > 1 || (gpu_kexts.is_empty() && !vm_without_gpu) {
+    let external_display = display.as_ref().and_then(|d| d.primary).and_then(|i| profile.gpus.get(i))
+        .and_then(|gpu| app_lib::domain::gpu_db::external_driver(gpu, target)).is_some() && !ctx.is_vm;
+    if gpu_kexts.len() > 1 || gpu_kexts.is_empty() != (vm_without_gpu || external_display) {
         fail(
             "gpu-kext",
-            format!("GPU kexts {gpu_kexts:?}, expected exactly one"),
+            format!("unexpected GPU kexts {gpu_kexts:?} for the selected display"),
         );
     } else if let (Some(found), Some(expected)) = (gpu_kexts.first(), expected) {
         if *found != expected {
@@ -374,9 +376,7 @@ pub fn check(run: &FixtureRun, t: &TargetRun, plan: &BuildPlan, out: &mut Failur
     // (Iron Lake has a single framebuffer and no platform id).
     if let Some(d) = display.as_ref() {
         let igpu = d.igpu.and_then(|i| profile.gpus.get(i));
-        if igpu
-            .is_some_and(|g| g.vendor == GpuVendor::Intel && g.family != GpuFamily::IntelIronLake)
-        {
+        if igpu.is_some_and(|g| g.vendor == GpuVendor::Intel && g.family != GpuFamily::IntelIronLake) {
             let props = plan
                 .device_properties
                 .iter()
@@ -388,10 +388,11 @@ pub fn check(run: &FixtureRun, t: &TargetRun, plan: &BuildPlan, out: &mut Failur
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            if !props
-                .iter()
-                .any(|k| *k == "AAPL,ig-platform-id" || *k == "AAPL,snb-platform-id")
-            {
+            let platform_id = props.iter().any(|k| *k == "AAPL,ig-platform-id" || *k == "AAPL,snb-platform-id");
+            if external_display && (platform_id || props.contains(&"device-id")) {
+                fail("igpu-properties", "The external driver needs the physical PCI ID".to_string());
+            }
+            if !external_display && !platform_id {
                 fail(
                     "igpu-properties",
                     format!("Intel iGPU kept without a platform id ({props:?})"),

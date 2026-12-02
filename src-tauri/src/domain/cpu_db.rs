@@ -242,7 +242,7 @@ const NO_AVX2_LOW_END: &str =
     "Pentium and Celeron models lack AVX2 and stop at Monterey without CryptexFixup.";
 const CRYPTEX_NOTE: &str =
     "Ventura and newer need AVX2: possible only with CryptexFixup, with caveats.";
-const XE_LAPTOP_NOTE: &str = "Laptops are not usable: the Xe iGPU has no macOS driver.";
+const XE_LAPTOP_NOTE: &str = "Apple ships no native Xe graphics driver. Check the iGPU PCI ID and the display connection for an experimental post-install driver.";
 const AMD_HV_NOTE: &str = "Hypervisor-based apps (VMware, Parallels, Docker) do not work on AMD.";
 
 fn platform_vendor(platform: CpuPlatform) -> CpuVendor {
@@ -410,7 +410,6 @@ pub fn platform_info(platform: CpuPlatform) -> PlatformInfo {
             label: "Tiger Lake (11th gen Core mobile)",
             min_macos: Some(Catalina),
             notes: &[
-                "Only systems whose display is driven by a supported AMD dGPU can work.",
                 "Needs a CPUID spoof to Comet Lake.",
                 XE_LAPTOP_NOTE,
             ],
@@ -420,7 +419,7 @@ pub fn platform_info(platform: CpuPlatform) -> PlatformInfo {
             label: "Alder Lake (12th gen Core)",
             min_macos: Some(Catalina),
             notes: &[
-                "Needs a CPUID spoof to Comet Lake, ProvideCurrentCpuInfo and a supported AMD dGPU.",
+                "Needs a CPUID spoof to Comet Lake and ProvideCurrentCpuInfo.",
                 "CpuTopologyRebuild.kext improves P/E-core scheduling.",
                 XE_LAPTOP_NOTE,
             ],
@@ -430,7 +429,7 @@ pub fn platform_info(platform: CpuPlatform) -> PlatformInfo {
             label: "Raptor Lake (13th/14th gen Core)",
             min_macos: Some(Catalina),
             notes: &[
-                "Needs a CPUID spoof to Comet Lake, ProvideCurrentCpuInfo and a supported AMD dGPU.",
+                "Needs a CPUID spoof to Comet Lake and ProvideCurrentCpuInfo.",
                 "CpuTopologyRebuild.kext improves P/E-core scheduling.",
                 XE_LAPTOP_NOTE,
             ],

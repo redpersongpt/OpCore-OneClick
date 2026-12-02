@@ -127,6 +127,7 @@ fn kext(bundle: &str, executable: &str) -> KernelAddEntry {
 
 fn base_plan(model: &str, target: MacOsVersion) -> BuildPlan {
     BuildPlan {
+        external_graphics: None,
         target,
         smbios: SmbiosPlan {
             model: model.to_string(),

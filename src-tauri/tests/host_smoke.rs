@@ -183,6 +183,10 @@ async fn network_efi_build_and_ocvalidate() {
         serde_json::from_str(include_str!("fixtures/profiles/coffee_i78750h_gtx1060_y530.json")).unwrap();
     let latitude: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/kabyr_i78650u_latitude7490.json")).unwrap();
+    let rtx: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/raptor_i713700kf_rtx4070.json")).unwrap();
+    let iris_xe: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/tiger_i71165g7_xps9310.json")).unwrap();
     let mut penryn: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/penryn_q9550_hd4670.json")).unwrap();
     penryn.gpus = haswell
@@ -200,6 +204,8 @@ async fn network_efi_build_and_ocvalidate() {
         ("latitude-ventura", &latitude, MacOsVersion::Ventura),
         ("latitude-ventura-mapped", &latitude, MacOsVersion::Ventura),
         ("optimus-ventura", &optimus, MacOsVersion::Ventura),
+        ("rtx4070-sequoia", &rtx, MacOsVersion::Sequoia),
+        ("irisxe-sequoia", &iris_xe, MacOsVersion::Sequoia),
     ] {
         let options = BuildOptions {
             usb_port_map: (name == "latitude-ventura-mapped").then(|| include_str!("fixtures/usb-port-map.plist").to_string()),
@@ -241,6 +247,15 @@ async fn network_efi_build_and_ocvalidate() {
             let position = |bundle| enabled.iter().position(|e| e["BundlePath"].as_string() == Some(bundle)).unwrap();
             assert!(position("USBToolBox.kext") < position("UTBMap.kext"));
             assert_eq!(enabled[position("UTBMap.kext")]["ExecutablePath"].as_string(), Some(""));
+        }
+        if matches!(name, "rtx4070-sequoia" | "irisxe-sequoia") {
+            let efi = Path::new(&result.efi_path).join("EFI/OC");
+            assert!(result.plan.external_graphics.is_some());
+            assert!(!efi.join("Kexts/WhateverGreen.kext").exists());
+            assert!(!efi.join("Kexts/NVRM.kext").exists());
+            if name == "irisxe-sequoia" {
+                assert!(efi.join("ACPI/SSDT-PNLF.aml").is_file());
+            }
         }
         eprintln!("EFI build passed ({name}): {}", result.efi_path);
     }

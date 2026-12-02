@@ -8,6 +8,8 @@
 //! documented device-id spoof or a Lilu plugin (NootRX, NootedRed) still
 //! counts as native.
 
+mod external;
+pub use external::{external_driver, ExternalDriver};
 mod ids;
 mod names;
 #[cfg(test)]
@@ -535,8 +537,7 @@ fn family_support(family: GpuFamily) -> GpuSupport {
         ),
         IntelXe => unsupported(
             family,
-            "Tiger Lake and newer Intel graphics (Iris Xe, UHD 7xx, Arc iGPU) have no macOS driver. Desktops \
-             need a supported AMD dGPU; laptops cannot run accelerated graphics.",
+            "Apple has no native driver for this Intel iGPU. Selected Xe-LP devices have a separate graphics driver on specific macOS builds.",
         ),
         IntelArc => note(
             unsupported(family, "Intel Arc / Iris Xe MAX discrete GPUs have no macOS driver."),

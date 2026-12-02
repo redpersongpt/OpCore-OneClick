@@ -1,7 +1,8 @@
+import type { BuildPlan } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
 
 export interface GuideStep {
-  id: 'boot' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'intel-wifi' | 'iservices' | 'backup';
+  id: 'boot' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'intel-wifi' | 'iservices' | 'backup';
   title: string;
   body: string;
   steps: string[];
@@ -9,6 +10,7 @@ export interface GuideStep {
 }
 
 export interface GuideContext {
+  externalGraphics?: BuildPlan['externalGraphics'];
   hasUsbMap?: boolean;
   needsRootPatch: boolean;
   tahoe: boolean;
@@ -79,6 +81,26 @@ const EN: GuideStep[] = [
       'Root patching changes SIP (csr-active-config) and SecureBootModel; it has to be applied again after every macOS update.',
     ],
     link: 'https://dortania.github.io/OpenCore-Legacy-Patcher/',
+  },
+  {
+    id: 'nvidia-metal',
+    title: 'Enable NVIDIA Metal after installation',
+    body: 'Recovery and the first macOS desktop use the firmware display. The driver runs from the installed macOS volume.',
+    steps: [
+      'Keep the USB installer as a fallback. Check your exact NVIDIA PCI ID, display connection and macOS build in the driver instructions.',
+      'Follow the driver’s macOS installation steps, restart and check Metal under Graphics/Displays in System Information.',
+    ],
+    link: 'https://github.com/nullmoth/nvidia-macos-driver',
+  },
+  {
+    id: 'intel-xe',
+    title: 'Set up the Intel Xe graphics driver',
+    body: 'The Xe-LP driver and its graphics package must match the installed macOS build.',
+    steps: [
+      'Save a copy of the bootable EFI. Check the supported macOS point release and your panel connection in the driver instructions.',
+      'Follow the WhateverXe setup for the installed system. After restarting, check Metal, the internal panel, brightness and external outputs.',
+    ],
+    link: 'https://github.com/b00t0x/WhateverXe',
   },
   {
     id: 'intel-wifi',
@@ -177,6 +199,26 @@ const TR: GuideStep[] = [
     link: 'https://dortania.github.io/OpenCore-Legacy-Patcher/',
   },
   {
+    id: 'nvidia-metal',
+    title: 'Kurulumdan sonra NVIDIA Metal sürücüsünü yükle',
+    body: 'Recovery ve ilk macOS masaüstü açılışı için ürün yazılımının sağladığı görüntü kullanılır. Sürücü kurulu macOS biriminde çalışır.',
+    steps: [
+      'USB yükleyiciyi yedek olarak saklayın. NVIDIA PCI kimliğini, ekran bağlantısını ve macOS derlemesini sürücü belgelerinde kontrol edin.',
+      'Sürücünün macOS kurulum adımlarını izleyin. Yeniden başlattıktan sonra Sistem Bilgileri içinde Grafikler/Ekranlar bölümünden Metal desteğini kontrol edin.',
+    ],
+    link: 'https://github.com/nullmoth/nvidia-macos-driver',
+  },
+  {
+    id: 'intel-xe',
+    title: 'Intel Xe grafik sürücüsünü kur',
+    body: 'Xe-LP sürücüsü ve grafik paketi, kurulu macOS derlemesiyle eşleşmelidir.',
+    steps: [
+      'Açılabilen EFI’nin bir kopyasını saklayın. Sürücü belgelerinde desteklenen macOS alt sürümünü ve panel bağlantısını kontrol edin.',
+      'Kurulu sistem için WhateverXe adımlarını izleyin. Yeniden başlattıktan sonra Metal desteğini, dahili ekranı, parlaklık ayarını ve harici çıkışları kontrol edin.',
+    ],
+    link: 'https://github.com/b00t0x/WhateverXe',
+  },
+  {
     id: 'intel-wifi',
     title: 'Intel Wi-Fi',
     body: 'Intel Wi-Fi, OpenIntelWireless kext\'lerini kullanır. itlwm ile ağlara menü çubuğu yerine HeliPort uygulamasından bağlanırsınız.',
@@ -214,6 +256,8 @@ export const POST_INSTALL: Localized<GuideStep[]> = { en: EN, tr: TR };
 /** Guide steps that apply to this build. */
 export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideStep[] {
   return steps.filter((s) => {
+    if (s.id === 'nvidia-metal') return ctx.externalGraphics === 'nvidia_metal';
+    if (s.id === 'intel-xe') return ctx.externalGraphics === 'whatever_xe';
     if (s.id === 'usb-map') return !ctx.hasUsbMap;
     if (s.id === 'root-patch') return ctx.needsRootPatch;
     if (s.id === 'tahoe-audio') return ctx.tahoe && ctx.analogAudio;

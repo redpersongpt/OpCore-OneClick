@@ -35,6 +35,8 @@ pub enum GpuStatus {
     Native,
     /// Only through OCLP root patches after install.
     RootPatch,
+    /// Boot on the firmware framebuffer and install the display driver in macOS.
+    AfterInstall(gpu_db::ExternalDriver),
     /// Cannot show a picture on this release.
     Unavailable,
 }
@@ -46,6 +48,7 @@ pub enum DisplayPath {
     Native(usize),
     /// `profile.gpus[index]` needs OCLP graphics root patches.
     RootPatch(usize),
+    AfterInstall(usize, gpu_db::ExternalDriver),
     /// A VM without a usable GPU: plain framebuffer, no acceleration.
     Virtual,
     None,
@@ -73,6 +76,11 @@ fn needs_avx2_driver(family: GpuFamily) -> bool {
 
 /// Native, root-patch or no support of `gpu` on `version` for this machine.
 pub fn gpu_status(profile: &HardwareProfile, gpu: &ProfileGpu, version: MacOsVersion) -> GpuStatus {
+    if profile.vm.is_none() && !legacy_boot_only(profile) {
+        if let Some(driver) = gpu_db::external_driver(gpu, version) {
+            return GpuStatus::AfterInstall(driver);
+        }
+    }
     let s = gpu_db::support(gpu);
     if !s.display_capable || s.min_native.is_some_and(|min| version < min) {
         return GpuStatus::Unavailable;
@@ -151,6 +159,11 @@ pub fn display_path(profile: &HardwareProfile, version: MacOsVersion) -> Display
         .find(|&i| status(i) == GpuStatus::RootPatch)
     {
         return DisplayPath::RootPatch(i);
+    }
+    for i in order {
+        if let GpuStatus::AfterInstall(driver) = status(i) {
+            return DisplayPath::AfterInstall(i, driver);
+        }
     }
     if profile.vm.is_some() {
         DisplayPath::Virtual
@@ -670,6 +683,12 @@ fn display_caveats(profile: &HardwareProfile, version: MacOsVersion, e: &mut Eva
             ));
             e.root_patch = true;
         }
+        DisplayPath::AfterInstall(i, driver) => {
+            e.workarounds.push(("gpu", format!("{}: {}", gpu_label(&profile.gpus[i]), driver.requirements(version))));
+            if igpu_may_be_disabled(profile) {
+                e.minor.push(("gpu", "Enable iGPU Multi-Monitor in the BIOS and scan again to check the CPU's integrated graphics as an alternative display.".into()));
+            }
+        }
         DisplayPath::Virtual => e.minor.push((
             "gpu",
             "No GPU is passed through: the VM display has no graphics acceleration.".into(),
@@ -866,7 +885,7 @@ fn cpu_component(profile: &HardwareProfile, ident: &CpuIdentity, focus: MacOsVer
 
 fn gpu_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Component> {
     let primary = match display_path(profile, focus) {
-        DisplayPath::Native(i) | DisplayPath::RootPatch(i) => Some(i),
+        DisplayPath::Native(i) | DisplayPath::RootPatch(i) | DisplayPath::AfterInstall(i, _) => Some(i),
         _ => None,
     };
     profile
@@ -917,6 +936,10 @@ fn gpu_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Compone
                         ));
                         SupportLevel::Partial
                     }
+                    GpuStatus::AfterInstall(driver) => {
+                        notes.push(driver.requirements(focus).into());
+                        SupportLevel::Partial
+                    }
                     GpuStatus::Unavailable => {
                         if s.display_capable {
                             notes.push(format!(
@@ -937,7 +960,9 @@ fn gpu_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Compone
                     }
                 }
             };
-            notes.extend(s.notes);
+            if !matches!(gpu_status(profile, gpu, focus), GpuStatus::AfterInstall(_)) {
+                notes.extend(s.notes);
+            }
             component("gpu", gpu_label(gpu), level, notes)
         })
         .collect()
@@ -1586,7 +1611,7 @@ pub fn assess(profile: &HardwareProfile, target: Option<MacOsVersion>) -> Compat
         .map(|(v, _)| *v);
 
     let selected = target.or(recommended);
-    let focus = selected
+    let focus = selected.or_else(|| expert.last().copied())
         .or_else(|| {
             evals
                 .iter()
@@ -1735,7 +1760,7 @@ pub fn assess(profile: &HardwareProfile, target: Option<MacOsVersion>) -> Compat
         } else {
             SupportLevel::Supported
         }
-    } else if selected_expert {
+    } else if selected_expert || (selected.is_none() && !expert.is_empty()) {
         SupportLevel::Partial
     } else {
         SupportLevel::Unsupported
@@ -1784,15 +1809,10 @@ pub fn assess(profile: &HardwareProfile, target: Option<MacOsVersion>) -> Compat
             focus.display_name(),
             fully(&supported)
         )
+    } else if selected.is_none() && !expert.is_empty() {
+        format!("Expert installation options: {}. {first_reason}", describe_versions(&expert))
     } else if supported.is_empty() {
-        let mut text = format!("No macOS release runs natively on this machine. {first_reason}");
-        if !expert.is_empty() {
-            text.push_str(&format!(
-                " Expert options with workarounds: {}.",
-                describe_versions(&expert)
-            ));
-        }
-        text
+        format!("No macOS release runs natively on this machine. {first_reason}")
     } else {
         format!(
             "{} cannot run on this machine. {first_reason} Supported: {}.",
@@ -2176,8 +2196,8 @@ mod tests {
         let r = assess(&p, None);
         assert!(supported(&r).is_empty());
         assert_eq!(r.recommended, None);
-        assert_eq!(r.level, SupportLevel::Unsupported);
-        assert!(r.summary.starts_with("No macOS release"), "{}", r.summary);
+        assert_eq!(r.level, SupportLevel::Partial);
+        assert!(r.summary.starts_with("Expert installation options"), "{}", r.summary);
         // Even a supported laptop dGPU cannot drive the panel next to an iGPU.
         let mut amd = p.clone();
         amd.gpus[1] = dgpu("1002", "7340", "AMD Radeon RX 5500M");
