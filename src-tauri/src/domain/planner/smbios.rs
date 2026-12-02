@@ -362,18 +362,26 @@ fn workstation(family: Option<GpuFamily>) -> Candidates {
 
 fn amd(ctx: &PlanContext, path: DisplayPath, family: Option<GpuFamily>) -> Candidates {
     let laptop = ctx.profile.form_factor == FormFactor::Laptop;
+    let igpu_class = match (laptop, family) {
+        (true, Some(GpuFamily::AmdApuVega)) => "AMD laptop with a Vega APU (MacBookPro15,2 is untested with NootedRed)",
+        (false, Some(GpuFamily::AmdApuVega)) => "AMD desktop with a Vega APU",
+        (true, Some(GpuFamily::AmdApuRdna)) => "AMD laptop with integrated RDNA graphics",
+        (false, Some(GpuFamily::AmdApuRdna)) => "AMD desktop with integrated RDNA graphics",
+        (true, _) => "AMD laptop with integrated graphics",
+        (false, _) => "AMD desktop with integrated graphics",
+    };
     match (laptop, path) {
         // NootedRed APUs: MacBookPro16,2 / iMac20,1 (research-amd §8, §13).
         (true, DisplayPath::Igpu) => c(
             &["MacBookPro16,2", "MacBookPro15,2"],
             "MacBookPro16,2",
-            "AMD laptop with a Vega APU (MacBookPro15,2 is untested with NootedRed)",
+            igpu_class,
         ),
         (true, _) => laptop_dgpu(),
         (false, DisplayPath::Igpu) => c(
             &["iMac20,1", "iMacPro1,1"],
             "iMac20,1",
-            "AMD desktop with a Vega APU",
+            igpu_class,
         ),
         // MacPro7,1 for 10.15+, iMacPro1,1 for 10.13/10.14 (research-amd §8).
         (false, _) => {

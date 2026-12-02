@@ -80,6 +80,7 @@ fn rembrandt_uses_the_firmware_display_until_the_framebuffer_is_installed() {
     for target in [MacOsVersion::Sequoia, MacOsVersion::Tahoe] {
         let plan = planner::plan(&profile, &BuildOptions { target, ..Default::default() }).unwrap();
         assert_eq!(plan.external_graphics, Some(ExternalDriver::Radeonized));
+        assert!(plan.smbios.reason.contains("integrated RDNA graphics"));
         let plugin = plan.kexts.iter().find(|k| k.bundle == "RembrandtGPU.kext").unwrap();
         assert!(!plugin.enabled && plugin.required);
         assert!(!plan.kexts.iter().any(|k| k.bundle == "WhateverGreen.kext" || k.bundle == "RBAMDFramebuffer.kext"));

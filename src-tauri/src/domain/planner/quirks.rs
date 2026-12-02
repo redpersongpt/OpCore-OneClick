@@ -477,8 +477,8 @@ fn kernel(ctx: &PlanContext, plan: &mut BuildPlan) {
             NoteLevel::Info,
             "usb",
             "Map the USB ports",
-            "XhciPortLimit is on so every USB port works during the install. Map the ports (at most 15 per \
-             controller) after installing and turn XhciPortLimit off.",
+            "XhciPortLimit is enabled for installation. Test the ports you use and map up to 15 per \
+             controller, then rebuild the EFI with the map to turn XhciPortLimit off.",
         ));
     }
     if aquantia {
