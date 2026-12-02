@@ -69,12 +69,16 @@ fn load(path: &Path, builds_dir: &Path, now: i64) -> PersistedState {
 }
 
 fn is_fresh(timestamp: Option<i64>, now: i64) -> bool {
-    timestamp.is_some_and(|ts| ts <= now + MAX_FUTURE_SECS && now - ts <= MAX_AGE_SECS)
+    timestamp.is_some_and(|ts| ts <= now.saturating_add(MAX_FUTURE_SECS) && ts >= now.saturating_sub(MAX_AGE_SECS))
 }
 
 /// Keep `efi_path` only when it is an existing folder inside `builds/`, and
 /// bound the step name.
 fn sanitize(mut state: PersistedState, builds_dir: &Path) -> PersistedState {
+    state.usb_map = state.usb_map.take().and_then(|map| {
+        state.profile.as_ref()?;
+        crate::domain::usb_map::inspect(map.plist.as_bytes()).ok()
+    });
     if let Some(path) = state.efi_path.take() {
         let inside = match (Path::new(&path).canonicalize(), builds_dir.canonicalize()) {
             (Ok(p), Ok(builds)) => p.starts_with(&builds) && p != builds && p.is_dir(),
@@ -147,17 +151,38 @@ mod tests {
     }
 
     #[test]
+    fn restores_the_port_map_from_its_validated_contents() {
+        use crate::domain::usb_map::UsbMapInfo;
+        let temp = TempDir::new();
+        let map = UsbMapInfo {
+            plist: include_str!("../../tests/fixtures/usb-port-map.plist").into(),
+            controllers: 99,
+            ports: 99,
+        };
+        let mut state = PersistedState { profile: Some(HardwareProfile::default()), usb_map: Some(map),
+            timestamp: Some(1000), ..Default::default() };
+        let valid = load(&saved(&temp.0, &state), &temp.0, 1001).usb_map.unwrap();
+        assert_eq!((valid.controllers, valid.ports), (1, 2));
+        state.usb_map.as_mut().unwrap().plist = "<broken/>".into();
+        let invalid = load(&saved(&temp.0, &state), &temp.0, 1001);
+        assert!(invalid.profile.is_some() && invalid.usb_map.is_none());
+    }
+
+    #[test]
     fn fresh_state_is_restored_and_expired_dropped() {
         let tmp = TempDir::new();
         let builds = tmp.0.join("builds");
         let build = builds.join("20261006-120000-00000000");
         std::fs::create_dir_all(build.join("EFI")).unwrap();
         let now = 1_800_000_000;
+        assert!(!is_fresh(Some(i64::MIN), now));
+        assert!(!is_fresh(Some(i64::MAX), now));
         let state = PersistedState {
             current_step: Some("build".into()),
             profile: Some(HardwareProfile::default()),
             target: Some(MacOsVersion::Sequoia),
             identity: None,
+            usb_map: None,
             efi_path: Some(build.to_string_lossy().into_owned()),
             timestamp: Some(now - 3600),
         };

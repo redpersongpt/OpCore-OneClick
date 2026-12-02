@@ -38,7 +38,7 @@ export function usePersistence(): void {
         if (s.target !== prev.target) schedule();
       }),
       useBuild.subscribe((s, prev) => {
-        if (s.result !== prev.result || s.identity !== prev.identity) schedule();
+        if (s.result !== prev.result || s.identity !== prev.identity || s.draft.usbMap !== prev.draft.usbMap) schedule();
       }),
       useWizard.subscribe((s, prev) => {
         if (s.step !== prev.step) schedule();

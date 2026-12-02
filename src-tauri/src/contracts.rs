@@ -586,6 +586,9 @@ pub struct PersistedState {
     pub profile: Option<HardwareProfile>,
     pub target: Option<MacOsVersion>,
     pub identity: Option<PlatformIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub usb_map: Option<crate::domain::usb_map::UsbMapInfo>,
     pub efi_path: Option<String>,
     pub timestamp: Option<i64>,
 }

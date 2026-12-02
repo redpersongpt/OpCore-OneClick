@@ -180,6 +180,7 @@ export function resume(state: PersistedState): void {
   useHardware.getState().setProfile(state.profile, null, state.profile.source === 'demo');
   if (state.target) useCompat.getState().setTarget(state.target);
   useBuild.getState().setIdentity(state.identity);
+  if (state.usbMap) useBuild.getState().setDraft({ usbMap: state.usbMap });
   useBuild.getState().setPreviousEfiPath(state.efiPath);
   useWizard.getState().restore('compatibility', ['welcome', 'scan', 'hardware']);
   useApp.getState().dismissPersisted();
@@ -195,6 +196,7 @@ export function persistedSnapshot(): PersistedState | null {
     profile,
     target: useCompat.getState().target,
     identity: build.result?.identity ?? build.identity,
+    ...(build.draft.usbMap && { usbMap: build.draft.usbMap }),
     efiPath: build.result?.efiPath ?? build.previousEfiPath,
     timestamp: null,
   };

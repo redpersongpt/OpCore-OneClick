@@ -426,6 +426,18 @@ describe('stores', () => {
       expect(useWizard.getState().locks).toEqual(['build']);
     });
 
+    it('restores the USB map with its hardware session and removes it when cleared', () => {
+      completeThroughReview();
+      const usbMap = { plist: '<plist/>', controllers: 1, ports: 2 };
+      setOptions({ usbMap });
+      const snapshot = persistedSnapshot();
+      expect(snapshot?.usbMap).toEqual(usbMap);
+      resume(snapshot!);
+      expect(useBuild.getState().draft.usbMap).toEqual(usbMap);
+      setOptions({ usbMap: null });
+      expect(persistedSnapshot()?.usbMap).toBeUndefined();
+    });
+
     it('persistedSnapshot carries the build identity and EFI path', () => {
       completeThroughReview();
       const snap = persistedSnapshot();

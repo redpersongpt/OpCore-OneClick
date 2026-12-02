@@ -6,7 +6,7 @@ use std::io::{Cursor, Read};
 use std::path::Path;
 
 use plist::{Dictionary, Value};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::error::AppError;
@@ -17,7 +17,7 @@ pub const BUNDLE_ID: &str = "com.dhinakg.USBToolBox.map";
 const DRIVER: &str = "com.dhinakg.USBToolBox.kext";
 const MAX_BYTES: usize = 1024 * 1024;
 
-#[derive(Debug, Serialize, TS)]
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "BuildOptions.ts")]
 pub struct UsbMapInfo {
