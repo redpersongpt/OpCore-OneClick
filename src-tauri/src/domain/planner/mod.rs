@@ -459,6 +459,17 @@ const LEGACY_WIRELESS_KEXTS: &[&str] = &[
 /// Bundle id whose Kernel->Block entry belongs to the legacy wireless stack.
 pub const IOSKYWALK_ID: &str = "com.apple.iokit.IOSkywalkFamily";
 
+fn wireless_disables_io_mapper(plan: &BuildPlan) -> bool {
+    plan.kernel_blocks.iter().any(|b| b.enabled && b.identifier == IOSKYWALK_ID)
+        || plan.kexts.iter().any(|k| k.enabled && matches!(k.bundle.as_str(),
+            "SimpleMtkWlan.kext" | "AirportMtkWlan.kext"))
+}
+
+fn wifi_recovery_unverified(plan: &BuildPlan) -> bool {
+    plan.kexts.iter().any(|k| k.enabled && matches!(k.catalog_id.as_str(),
+        "AirportMtkWlan-Sequoia" | "AirportMtkWlan-Tahoe" | "BE200-Sequoia" | "BE200-Tahoe"))
+}
+
 /// csr-active-config for VoodooHDA in /Library/Extensions:
 /// CSR_ALLOW_UNTRUSTED_KEXTS | CSR_ALLOW_UNRESTRICTED_FS, NVRAM bytes
 /// `03000000` (Dortania tahoe.md; research-kexts §4.1).

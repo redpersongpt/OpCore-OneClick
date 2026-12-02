@@ -286,9 +286,13 @@ fn add_plan_notes(ctx: &PlanContext, plan: &mut BuildPlan) {
         info.driver != device_db::EthernetDriver::Unsupported
             && info.min_macos.is_none_or(|m| ctx.target >= m)
     });
-    if !ethernet_ok && !wifi_in_recovery(ctx, plan) {
+    if !ethernet_ok && !wifi_in_recovery(ctx, plan) && !super::wifi_recovery_unverified(plan) {
         let why = if has_kext(plan, "itlwm") {
             "itlwm needs the HeliPort app, which is not available in macOS Recovery."
+        } else if has_kext(plan, "SimpleMtkWlan") {
+            "The MediaTek card needs the SimpleMTK app in the installed OS."
+        } else if has_kext(plan, "Feixiao") {
+            "The Realtek card needs its companion app in the installed OS."
         } else if legacy_wireless(ctx, plan) {
             "The Wi-Fi card only works after the post-install root patch."
         } else if profile.wifi.is_some() {

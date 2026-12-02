@@ -183,6 +183,10 @@ async fn network_efi_build_and_ocvalidate() {
         serde_json::from_str(include_str!("fixtures/profiles/coffee_i78750h_gtx1060_y530.json")).unwrap();
     let latitude: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/kabyr_i78650u_latitude7490.json")).unwrap();
+    let x670e: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/ryzen_7950x_x670e_rx6950xt.json")).unwrap();
+    let arrow: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/arrow_ultra9_285k_rx6800xt.json")).unwrap();
     let rtx: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/raptor_i713700kf_rtx4070.json")).unwrap();
     let iris_xe: HardwareProfile =
@@ -206,6 +210,9 @@ async fn network_efi_build_and_ocvalidate() {
         ("maxwell-sequoia", &maxwell, MacOsVersion::Sequoia),
         ("latitude-ventura", &latitude, MacOsVersion::Ventura),
         ("latitude-ventura-mapped", &latitude, MacOsVersion::Ventura),
+        ("mt7922-sonoma", &x670e, MacOsVersion::Sonoma),
+        ("mt7922-tahoe", &x670e, MacOsVersion::Tahoe),
+        ("be200-sequoia", &arrow, MacOsVersion::Sequoia),
         ("optimus-ventura", &optimus, MacOsVersion::Ventura),
         ("rtx4070-sequoia", &rtx, MacOsVersion::Sequoia),
         ("irisxe-sequoia", &iris_xe, MacOsVersion::Sequoia),
@@ -232,6 +239,27 @@ async fn network_efi_build_and_ocvalidate() {
         assert!(Path::new(&result.efi_path)
             .join("EFI/BOOT/BOOTx64.efi")
             .is_file());
+        let radio = match name {
+            "mt7922-sonoma" => Some(("SimpleMtkWlan.kext", "22.0.0", "23.99.99")),
+            "mt7922-tahoe" => Some(("AirportMtkWlan.kext", "25.0.0", "25.99.99")),
+            "be200-sequoia" => Some(("AirportItlwm-Sequoia-BE200.kext", "24.2.0", "24.99.99")),
+            _ => None,
+        };
+        if let Some((bundle, min, max)) = radio {
+            let config = plist::Value::from_file(&result.config_plist_path).unwrap();
+            let kernel = config.as_dictionary().unwrap()["Kernel"].as_dictionary().unwrap();
+            let driver = kernel["Add"].as_array().unwrap().iter().filter_map(|v| v.as_dictionary())
+                .find(|e| e["BundlePath"].as_string() == Some(bundle)).unwrap();
+            assert_eq!(driver["Enabled"].as_boolean(), Some(true));
+            assert_eq!(driver["MinKernel"].as_string(), Some(min));
+            assert_eq!(driver["MaxKernel"].as_string(), Some(max));
+            let exe = driver["ExecutablePath"].as_string().unwrap();
+            assert!(!exe.is_empty());
+            assert!(Path::new(&result.efi_path).join("EFI/OC/Kexts").join(bundle).join(exe).is_file());
+            if name.starts_with("mt7922") {
+                assert_eq!(kernel["Quirks"].as_dictionary().unwrap()["DisableIoMapper"].as_boolean(), Some(true));
+            }
+        }
         if name == "latitude-ventura" {
             for bundle in ["AlpsHID.kext", "VoodooI2CHID.kext", "VoodooI2C.kext", "AirportItlwm.kext"] {
                 let info = Path::new(&result.efi_path)

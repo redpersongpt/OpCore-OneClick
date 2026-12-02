@@ -17,10 +17,9 @@ releases:
   12    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=16 ssdts=3
   13    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=16 ssdts=3
   14    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=16 ssdts=3
-  15    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=16 ssdts=3
-  26    supported   root-patch | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=16 ssdts=3
+  15    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=17 ssdts=3
+  26    supported   root-patch | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=17 ssdts=3
 report-notes:
-  [warning] wifi: Wi-Fi card not supported
   [warning] platform: BitLocker and dual boot
 
 == plan for macOS Sequoia 15 (recommended) ==
@@ -39,6 +38,7 @@ kexts:
   - CpuTopologyRebuild.kext (CpuTopologyRebuild)
   + AppleMCEReporterDisabler.kext (AppleMCEReporterDisabler) [19.0.0..] required
   + RTL812xLucy.kext (RTL812xLucy) [19.0.0..] required
+  + AirportItlwm-Sequoia-BE200.kext (BE200-Sequoia) [24.2.0..24.99.99]
   + IntelBluetoothFirmware.kext (IntelBluetoothFirmware)
   + IntelBTPatcher.kext (IntelBluetoothFirmware)
   + BlueToolFixup.kext (BrcmPatchRAM) [21.0.0..]
@@ -130,9 +130,9 @@ bios: Internal Graphics = disable
 bios: Serial / Parallel port = disable
 bios: Thunderbolt / USB4 = disable for the install
 notes:
-  [warning] wifi: Intel Wi-Fi 7 BE200: Wi-Fi not supported
   [info] gpu: Intel(R) Graphics disabled
   [info] gpu: Display: AMD Radeon RX 6800 XT
+  [info] wifi: Intel BE200 / BE202 uses the macOS Wi-Fi menu
   [info] bluetooth: Intel BE200 Bluetooth
   [info] acpi: Generic prebuilt SSDTs
   [info] cpu: CFG Lock

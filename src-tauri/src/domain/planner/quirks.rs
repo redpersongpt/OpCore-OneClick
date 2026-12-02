@@ -13,7 +13,7 @@ use crate::domain::model::{
     SettingMap, StorageKind,
 };
 
-use super::{note, PlanContext, IOSKYWALK_ID};
+use super::{note, wireless_disables_io_mapper, PlanContext};
 
 /// Booter quirk set, one per firmware family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -393,15 +393,10 @@ fn kernel(ctx: &PlanContext, plan: &mut BuildPlan) {
     // Aquantia needs VT-d enabled and DisableIoMapper off (Configuration.tex
     // ForceAquantiaEthernet, 10.15.4+).
     let aquantia = ctx.has_aquantia() && target >= MacOsVersion::Catalina;
-    // The legacy wireless stack (IOSkywalkFamily blocked and re-injected)
-    // needs DisableIoMapper (research-kexts §3.7 option 2, §4.2); it wins
-    // over Aquantia's VT-d, whose driver then runs on CaseySJ's patches
-    // from macOS 12.3 (the kexts stage adds them).
-    let legacy_wireless = plan
-        .kernel_blocks
-        .iter()
-        .any(|b| b.enabled && b.identifier == IOSKYWALK_ID);
-    let keep_vtd = bare_intel && aquantia && !legacy_wireless;
+    // MediaTek uses physical DMA addresses. The legacy wireless stack also
+    // needs DisableIoMapper. Aquantia can then use its patches on 12.3+.
+    let wireless_dma = wireless_disables_io_mapper(plan);
+    let keep_vtd = bare_intel && aquantia && !wireless_dma;
     let dmar_replaced = plan
         .acpi_deletes
         .iter()
@@ -434,7 +429,7 @@ fn kernel(ctx: &PlanContext, plan: &mut BuildPlan) {
     flag(q, "AppleXcpmForceBoost", false);
     flag(q, "CustomSMBIOSGuid", ctx.needs_custom_smbios());
     // Dortania: DisableIoMapper YES on Intel; AMD-Vi is not supported by macOS.
-    flag(q, "DisableIoMapper", (bare_intel && !keep_vtd) || legacy_wireless);
+    flag(q, "DisableIoMapper", (bare_intel && !keep_vtd) || wireless_dma);
     flag(q, "DisableIoMapperMapping", io_mapper_mapping);
     flag(q, "DisableLinkeditJettison", true);
     flag(q, "DisableRtcChecksum", false);
@@ -487,7 +482,7 @@ fn kernel(ctx: &PlanContext, plan: &mut BuildPlan) {
         ));
     }
     if aquantia {
-        let no_vtd = ctx.is_amd() || (legacy_wireless && ctx.is_intel());
+        let no_vtd = ctx.is_amd() || (wireless_dma && ctx.is_intel());
         let detail = if no_vtd && target < MacOsVersion::Monterey {
             "ForceAquantiaEthernet is on; before macOS 12 the Aquantia driver does not depend on VT-d."
                 .to_string()
@@ -498,7 +493,7 @@ fn kernel(ctx: &PlanContext, plan: &mut BuildPlan) {
                 if ctx.is_amd() {
                     "macOS has no AMD-Vi support,"
                 } else {
-                    "DisableIoMapper is on for the legacy wireless stack,"
+                    "the selected wireless driver requires DisableIoMapper,"
                 }
             )
         } else if vtd_heavy && !dmar_replaced {

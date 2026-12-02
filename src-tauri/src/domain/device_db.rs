@@ -848,6 +848,8 @@ fn realtek_ethernet(nic: &ProfileNic, vendor: u16, device: u16) -> EthernetInfo 
 pub enum WifiDriver {
     /// Intel Wi-Fi supported by OpenIntelWireless (itlwm / AirportItlwm).
     IntelItlwm,
+    IntelBe200,
+    MediaTekMt79,
     /// Broadcom that works natively (+AirportBrcmFixup) up to `native_max`,
     /// and with OCLP root patches after that.
     Broadcom {
@@ -862,6 +864,9 @@ pub enum WifiDriver {
     /// USB dongles and everything else — no working driver.
     Unsupported,
 }
+
+pub const WIFI_RECOVERY_CHECK: &str = "Check Wi-Fi in macOS Recovery";
+pub const WIFI_RECOVERY_DETAIL: &str = "This driver provides the Wi-Fi menu in the installed OS. Recovery networking has not been verified on this card. Have a supported Ethernet adapter ready for the installer.";
 
 /// Everything known about one Wi-Fi card.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -933,12 +938,18 @@ const INTEL_ITLWM: &[u16] = &[
 /// CNVi ids that can also host a Wi-Fi 7 (BE201/BE202) companion module.
 const INTEL_CNVI_SHARED: &[u16] = &[0x51F0, 0x51F1, 0x54F0, 0x7A70, 0x7AF0, 0x7E40, 0x7F70];
 
+const INTEL_BE200: &[(u16, &str)] = &[
+    (0x272B, "Intel BE200 / BE202"),
+    (0xA840, "Intel BE201"), (0x7740, "Intel BE201"), (0x4D40, "Intel BE201"),
+];
+
+const MEDIATEK_MT79: &[(u16, &str)] = &[
+    (0x0608, "MediaTek MT7921K (AMD RZ608)"), (0x7961, "MediaTek MT7921"),
+    (0x0616, "MediaTek MT7922 (AMD RZ616)"), (0x7922, "MediaTek MT7922"),
+];
+
 /// Intel Wi-Fi without any macOS driver (Wi-Fi 7 and very old parts).
 const INTEL_WIFI_UNSUPPORTED: &[(u16, &str)] = &[
-    (0x272B, "Intel Wi-Fi 7 BE200"),
-    (0xA840, "Intel Wi-Fi 7 BE200"),
-    (0x7740, "Intel Wi-Fi 7 (CNVi)"),
-    (0x4D40, "Intel Wi-Fi 7 (CNVi)"),
     (0xE340, "Intel Wi-Fi 7 (CNVi)"),
     (0xE440, "Intel Wi-Fi 7 (CNVi)"),
     (0xD340, "Intel Wi-Fi 7 (CNVi)"),
@@ -1162,8 +1173,15 @@ pub fn wifi_info(nic: &ProfileNic) -> WifiInfo {
             None => WifiInfo::new(D::Unsupported, display_name(nic, "Realtek Wi-Fi"))
                 .note("No macOS driver for this Realtek Wi-Fi chip (rtw89/rtl8xxx families); replace the card."),
         },
-        VENDOR_MEDIATEK => WifiInfo::new(D::Unsupported, display_name(nic, "MediaTek Wi-Fi"))
-            .note("MediaTek Wi-Fi has no macOS driver; replace the card or use Ethernet."),
+        VENDOR_MEDIATEK => match lookup(MEDIATEK_MT79, device) {
+            Some(chip) => {
+                let mut info = WifiInfo::new(D::MediaTekMt79, chip);
+                info.min_macos = Some(MacOsVersion::Ventura);
+                info.note("Use SimpleMTK on Ventura or Sonoma. Sequoia 15.2+ and Tahoe have separate native Wi-Fi drivers. Keep Ethernet available for macOS Recovery.")
+            }
+            None => WifiInfo::new(D::Unsupported, display_name(nic, "MediaTek Wi-Fi"))
+                .note("No matching Wi-Fi driver is available for this MediaTek PCI id."),
+        },
         VENDOR_QUALCOMM => WifiInfo::new(D::Unsupported, display_name(nic, "Qualcomm Wi-Fi"))
             .note("Qualcomm Wi-Fi has no macOS driver; replace the card or use Ethernet."),
         _ => WifiInfo::new(D::Unsupported, display_name(nic, &format!("Wi-Fi card {vendor:04x}:{device:04x}")))
@@ -1172,6 +1190,11 @@ pub fn wifi_info(nic: &ProfileNic) -> WifiInfo {
 }
 
 fn intel_wifi(device: u16) -> WifiInfo {
+    if let Some(chip) = lookup(INTEL_BE200, device) {
+        let mut info = WifiInfo::new(WifiDriver::IntelBe200, chip);
+        info.min_macos = Some(MacOsVersion::Sequoia);
+        return info.note("The BE200-family AirportItlwm release supports Sequoia 15.2+ and Tahoe. Hardware testing is strongest on BE200. Keep Ethernet available for macOS Recovery.");
+    }
     if let Some(chip) = lookup(INTEL_WIFI_UNSUPPORTED, device) {
         return WifiInfo::new(WifiDriver::Unsupported, chip).note(
             "itlwm does not support this Intel card (Wi-Fi 7, WiMAX/WiGig or pre-4965 generation); replace it \
@@ -2234,7 +2257,18 @@ mod tests {
             );
             assert!(!contains(INTEL_ITLWM, *id), "{id:04x} in both lists");
         }
-        assert_eq!(wifi_driver(&pci("8086", "272b")), WifiDriver::Unsupported);
+        for (id, _) in INTEL_BE200 {
+            let info = wifi_info(&pci("8086", &hex(*id)));
+            assert_eq!(info.driver, WifiDriver::IntelBe200);
+            assert_eq!(info.min_macos, Some(MacOsVersion::Sequoia));
+        }
+        for (id, _) in MEDIATEK_MT79 {
+            let nic = pci("14c3", &hex(*id));
+            assert_eq!(wifi_driver(&nic), WifiDriver::MediaTekMt79);
+            for bus in [DeviceBus::Usb, DeviceBus::Sdio] {
+                assert_eq!(wifi_driver(&ProfileNic { bus, ..nic.clone() }), WifiDriver::Unsupported);
+            }
+        }
         assert_eq!(wifi_driver(&pci("8086", "1234")), WifiDriver::Unsupported);
     }
 
@@ -2387,7 +2421,7 @@ mod tests {
             assert_eq!(info.min_macos, Some(MacOsVersion::BigSur));
         }
         assert_eq!(wifi_driver(&pci("10ec", "8852")), WifiDriver::Unsupported);
-        assert_eq!(wifi_driver(&pci("14c3", "0616")), WifiDriver::Unsupported);
+        assert_eq!(wifi_driver(&pci("14c3", "0616")), WifiDriver::MediaTekMt79);
         assert_eq!(wifi_driver(&pci("17cb", "1103")), WifiDriver::Unsupported);
         // USB dongles are never supported, even with a supported chip id.
         assert_eq!(wifi_driver(&usb("8086", "2723")), WifiDriver::Unsupported);

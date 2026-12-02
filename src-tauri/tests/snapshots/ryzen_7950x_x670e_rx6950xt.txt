@@ -15,12 +15,11 @@ releases:
   10.15 unsupported | err TARGET_BELOW_CPU_MINIMUM (recoverable)
   11    unsupported | err TARGET_BELOW_CPU_MINIMUM (recoverable)
   12    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=9 ssdts=2
-  13    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=10 ssdts=2
-  14    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=10 ssdts=2
-  15    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=10 ssdts=2
-  26    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=10 ssdts=2
+  13    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
+  14    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
+  15    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
+  26    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
 report-notes:
-  [warning] wifi: Wi-Fi card not supported
   [warning] platform: BitLocker and dual boot
 
 == plan for macOS Tahoe 26 (recommended) ==
@@ -38,6 +37,7 @@ kexts:
   - SMCAMDProcessor.kext (SMCAMDProcessor)
   + AppleMCEReporterDisabler.kext (AppleMCEReporterDisabler) [19.0.0..] required
   + AppleIGC.kext (AppleIGC) [19.0.0..] required
+  + AirportMtkWlan.kext (AirportMtkWlan-Tahoe) [25.0.0..25.99.99]
   + USBToolBox.kext (USBToolBox) required
   + UTBDefault.kext (USBToolBox) required
   + NVMeFix.kext (NVMeFix) [18.0.0..]
@@ -62,8 +62,8 @@ booter-quirks:
   set: ResizeAppleGpuBars=0
 mmio: + 0xfd000000 MMIO devirt 0xFD000000 (0x1E00 pages)
 kernel-quirks:
-  on: DisableLinkeditJettison ForceAquantiaEthernet PanicNoKextDump PowerTimeoutKernelPanic ProvideCurrentCpuInfo XhciPortLimit
-  off: AppleCpuPmCfgLock AppleXcpmCfgLock AppleXcpmExtraMsrs AppleXcpmForceBoost CustomSMBIOSGuid DisableIoMapper DisableIoMapperMapping DisableRtcChecksum ExtendBTFeatureFlags ForceSecureBootScheme IncreasePciBarSize LapicKernelPanic ThirdPartyDrives
+  on: DisableIoMapper DisableLinkeditJettison ForceAquantiaEthernet PanicNoKextDump PowerTimeoutKernelPanic ProvideCurrentCpuInfo XhciPortLimit
+  off: AppleCpuPmCfgLock AppleXcpmCfgLock AppleXcpmExtraMsrs AppleXcpmForceBoost CustomSMBIOSGuid DisableIoMapperMapping DisableRtcChecksum ExtendBTFeatureFlags ForceSecureBootScheme IncreasePciBarSize LapicKernelPanic ThirdPartyDrives
   set: SetApfsTrimTimeout=0
 kernel-emulate:
   on: DummyPowerManagement
@@ -125,7 +125,6 @@ bios: Integrated Graphics = disable
 bios: Serial / Parallel port = disable
 bios: Thunderbolt / USB4 = disable for the install
 notes:
-  [warning] wifi: MediaTek Wi-Fi 6E MT7922 160MHz: Wi-Fi not supported
   [warning] ethernet: Aquantia 10GbE
   [warning] acpi: Check AM5 BIOS compatibility
   [warning] pci: AM5 PCI hotplug fix is enabled
@@ -135,6 +134,7 @@ notes:
   [info] audio: No audio codec detected
   [info] ethernet: Intel I225-V Ethernet
   [info] ethernet: Aquantia AQC113 Ethernet
+  [info] wifi: MediaTek MT7922 (AMD RZ616) uses the macOS Wi-Fi menu
   [info] bluetooth: MediaTek Bluetooth MT7922: Bluetooth not supported
   [info] ethernet: Aquantia kernel patches added
   [info] acpi: Generic prebuilt SSDTs

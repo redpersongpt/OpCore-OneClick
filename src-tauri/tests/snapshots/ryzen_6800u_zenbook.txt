@@ -21,8 +21,7 @@ releases:
 report-notes:
   [blocking] gpu: Not supported on macOS Tahoe 26
   [warning] audio: Limitation on macOS Tahoe 26
-  [warning] wifi: Wi-Fi card not supported
-  [warning] network: No network in macOS Recovery
+  [warning] network: Check Wi-Fi in macOS Recovery
   [warning] platform: BitLocker and dual boot
 
 == no recommended release ==

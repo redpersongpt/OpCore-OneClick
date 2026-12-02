@@ -1114,7 +1114,7 @@ const AQUANTIA_PATCHES: &[(&str, &str, &str, &str, &str, &str)] = &[
 /// created for AMD platforms, but work equally well on Intel platforms when
 /// AppleVTD is not enabled").
 fn aquantia_patches(ctx: &PlanContext, plan: &mut BuildPlan) {
-    let io_mapper_off = plan.kernel_blocks.iter().any(|b| b.enabled && b.identifier == IOSKYWALK_ID);
+    let io_mapper_off = super::wireless_disables_io_mapper(plan);
     let needed = ctx.has_aquantia() && ctx.target >= MacOsVersion::Monterey && (ctx.is_amd() || io_mapper_off);
     if !needed {
         return;
@@ -1525,6 +1525,7 @@ fn wifi(ctx: &PlanContext, plan: &mut BuildPlan, st: &mut State) {
     let info = device_db::wifi_info(nic);
     match info.driver.clone() {
         WifiDriver::IntelItlwm => intel_wifi(ctx, plan, st, &info),
+        WifiDriver::IntelBe200 | WifiDriver::MediaTekMt79 => modern_wifi(ctx, plan, st, &info),
         WifiDriver::Broadcom { native_max, fixup } => broadcom_wifi(ctx, plan, st, nic, &info, native_max, fixup),
         WifiDriver::AtherosLegacy => {
             let native = info.native_max.is_some_and(|max| ctx.target <= max);
@@ -1577,6 +1578,41 @@ fn wifi(ctx: &PlanContext, plan: &mut BuildPlan, st: &mut State) {
         WifiDriver::Unsupported => {
             note(plan, NoteLevel::Warning, "wifi", format!("{}: Wi-Fi not supported", info.chip), info.notes.join(" "));
         }
+    }
+}
+
+fn modern_wifi(ctx: &PlanContext, plan: &mut BuildPlan, st: &mut State, info: &WifiInfo) {
+    use MacOsVersion::{Sequoia, Sonoma, Tahoe, Ventura};
+    if info.driver == WifiDriver::IntelBe200 {
+        match ctx.options.intel_wifi {
+            IntelWifiStrategy::None => return,
+            IntelWifiStrategy::Itlwm => {
+                note(plan, NoteLevel::Warning, "wifi", "itlwm does not match this Wi-Fi 7 card",
+                    "Choose automatic or native Intel Wi-Fi to include the BE200-family driver.");
+                return;
+            }
+            _ => {}
+        }
+    }
+    let (id, bundle, min, max) = match (&info.driver, ctx.target) {
+        (WifiDriver::MediaTekMt79, Ventura | Sonoma) => ("SimpleMtkWlan", "SimpleMtkWlan.kext", DARWIN_13, "23.99.99"),
+        (WifiDriver::MediaTekMt79, Sequoia) => ("AirportMtkWlan-Sequoia", "AirportMtkWlan.kext", "24.2.0", "24.99.99"),
+        (WifiDriver::MediaTekMt79, Tahoe) => ("AirportMtkWlan-Tahoe", "AirportMtkWlan.kext", DARWIN_26, "25.99.99"),
+        (WifiDriver::IntelBe200, Sequoia) => ("BE200-Sequoia", "AirportItlwm-Sequoia-BE200.kext", "24.2.0", "24.99.99"),
+        (WifiDriver::IntelBe200, Tahoe) => ("BE200-Tahoe", "AirportItlwm-Tahoe-BE200.kext", DARWIN_26, "25.99.99"),
+        _ => {
+            note(plan, NoteLevel::Warning, "wifi", format!("{} has no matching driver on this release", info.chip), info.notes.join(" "));
+            return;
+        }
+    };
+    push(plan, kext(id, bundle, format!("{} Wi-Fi for {}.", info.chip, ctx.target.display_name()))
+        .required_if(!st.ethernet_ok).min(min).max(max));
+    st.wifi_ok = true;
+    if id == "SimpleMtkWlan" {
+        post_install(plan, "wifi", "Connect with SimpleMTK",
+            "Install the SimpleMTK client in macOS to scan and join wireless networks. Use wired networking in Recovery.");
+    } else {
+        note(plan, NoteLevel::Info, "wifi", format!("{} uses the macOS Wi-Fi menu", info.chip), info.notes.join(" "));
     }
 }
 
@@ -2325,6 +2361,10 @@ fn network_check(ctx: &PlanContext, plan: &mut BuildPlan, st: &State) {
     if st.ethernet_ok || st.wifi_recovery_ok {
         return;
     }
+    if super::wifi_recovery_unverified(plan) {
+        note(plan, NoteLevel::Warning, "network", device_db::WIFI_RECOVERY_CHECK, device_db::WIFI_RECOVERY_DETAIL);
+        return;
+    }
     let mut detail = String::from(
         "The installer is downloaded from Apple inside macOS Recovery, which needs a network connection, but no \
          Ethernet port and no Wi-Fi card of this machine works there.",
@@ -3059,6 +3099,44 @@ mod tests {
         assert!(find(&plan, AMFIPASS_ID, "AMFIPass.kext").required);
         assert!(plans_root_patch(&plan));
         assert!(arg(&plan, "-amfipassbeta").is_none());
+    }
+
+    #[test]
+    fn laptop_radios_select_one_driver_for_the_running_kernel() {
+        let mut profile = kblr_laptop();
+        profile.bluetooth = None;
+        for (vendor, device, target, id, bundle, min, max) in [
+            ("14c3", "7961", Ventura, "SimpleMtkWlan", "SimpleMtkWlan.kext", "22.0.0", "23.99.99"),
+            ("14c3", "0616", Sonoma, "SimpleMtkWlan", "SimpleMtkWlan.kext", "22.0.0", "23.99.99"),
+            ("14c3", "0608", Sequoia, "AirportMtkWlan-Sequoia", "AirportMtkWlan.kext", "24.2.0", "24.99.99"),
+            ("14c3", "7922", Tahoe, "AirportMtkWlan-Tahoe", "AirportMtkWlan.kext", "25.0.0", "25.99.99"),
+            ("8086", "272b", Sequoia, "BE200-Sequoia", "AirportItlwm-Sequoia-BE200.kext", "24.2.0", "24.99.99"),
+            ("8086", "7740", Tahoe, "BE200-Tahoe", "AirportItlwm-Tahoe-BE200.kext", "25.0.0", "25.99.99"),
+        ] {
+            profile.wifi = Some(pci(vendor, device, Some(WIFI_PATH)));
+            let plan = run(&profile, target, "MacBookPro16,2");
+            let selected = find(&plan, id, bundle);
+            assert!(selected.enabled && selected.required);
+            assert_eq!(range(selected), (Some(min), Some(max)));
+            assert!(!has_catalog(&plan, "itlwm") && !has_bundle(&plan, "AirportItlwm.kext"));
+            assert!(!has_bundle(&plan, "BlueToolFixup.kext"));
+            assert!(plan.kernel_blocks.iter().all(|b| b.identifier != IOSKYWALK_ID));
+            assert_eq!(super::super::wireless_disables_io_mapper(&plan), vendor == "14c3");
+            assert_eq!(plan.notes.iter().any(|n| n.title == device_db::WIFI_RECOVERY_CHECK), target >= Sequoia);
+            assert_eq!(plan.post_install.iter().any(|n| n.title == "Connect with SimpleMTK"), target <= Sonoma);
+        }
+        profile.wifi = Some(pci("8086", "272b", Some(WIFI_PATH)));
+        for strategy in [IntelWifiStrategy::None, IntelWifiStrategy::Itlwm] {
+            let mut opts = options(Sequoia);
+            opts.intel_wifi = strategy;
+            let plan = run_with(&profile, &opts, "MacBookPro16,2", |_| {});
+            assert!(!has_catalog(&plan, "BE200-Sequoia") && !has_catalog(&plan, "itlwm"));
+        }
+        for (vendor, device, target) in [("8086", "272b", Sonoma), ("14c3", "0616", Monterey)] {
+            profile.wifi = Some(pci(vendor, device, Some(WIFI_PATH)));
+            let plan = run(&profile, target, "MacBookPro16,2");
+            assert!(has_note(&plan, "wifi", "no matching driver"));
+        }
     }
 
     #[test]

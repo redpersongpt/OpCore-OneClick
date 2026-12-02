@@ -2,7 +2,7 @@ import type { BuildPlan, BuildResult } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
 
 export interface GuideStep {
-  id: 'boot' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'intel-wifi' | 'iservices' | 'backup';
+  id: 'boot' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
   title: string;
   body: string;
   steps: string[];
@@ -15,6 +15,7 @@ export interface GuideContext {
   needsRootPatch: boolean;
   tahoe: boolean;
   intelWifi: boolean;
+  simpleMtk: boolean;
   /** The profile has an onboard (analog) audio codec. */
   analogAudio: boolean;
 }
@@ -31,6 +32,7 @@ export function buildGuideContext(result: BuildResult | null): GuideContext {
     needsRootPatch: patchedVolume,
     tahoe: result?.target === '26',
     intelWifi: installed('itlwm.kext'),
+    simpleMtk: installed('SimpleMtkWlan.kext'),
     analogAudio: installed('AppleALC.kext') || Boolean(result?.plan.postInstall.some(
       (step) => step.component === 'audio' || step.component === 'voodoohda',
     )),
@@ -119,6 +121,16 @@ const EN: GuideStep[] = [
       'Follow the WhateverXe setup for the installed system. After restarting, check Metal, the internal panel, brightness and external outputs.',
     ],
     link: 'https://github.com/b00t0x/WhateverXe',
+  },
+  {
+    id: 'simple-mtk',
+    title: 'Connect MediaTek Wi-Fi with SimpleMTK',
+    body: 'This EFI uses SimpleMtkWlan for the MediaTek card on Ventura or Sonoma.',
+    steps: [
+      'Keep Ethernet connected. Follow the client’s Xcode build instructions to get SimpleMTK.',
+      'Open the client in the installed macOS, scan for networks and select your network.',
+    ],
+    link: 'https://github.com/laobamac/SimpleMTKClient',
   },
   {
     id: 'intel-wifi',
@@ -237,6 +249,16 @@ const TR: GuideStep[] = [
     link: 'https://github.com/b00t0x/WhateverXe',
   },
   {
+    id: 'simple-mtk',
+    title: 'MediaTek ile Wi-Fi ağına bağlanın',
+    body: 'Bu EFI, Ventura ve Sonoma’da MediaTek kartı için SimpleMtkWlan sürücüsünü kullanır.',
+    steps: [
+      'Ethernet bağlıyken proje sayfasındaki Xcode talimatlarıyla SimpleMTK uygulamasını derleyin.',
+      'Kurulu macOS’ta uygulamayı açın, ağları taratın ve kendi ağınızı seçin.',
+    ],
+    link: 'https://github.com/laobamac/SimpleMTKClient',
+  },
+  {
     id: 'intel-wifi',
     title: 'Intel Wi-Fi',
     body: 'Intel Wi-Fi, OpenIntelWireless kext\'lerini kullanır. itlwm ile ağlara menü çubuğu yerine HeliPort uygulamasından bağlanırsınız.',
@@ -279,6 +301,7 @@ export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideS
     if (s.id === 'usb-map') return !ctx.hasUsbMap;
     if (s.id === 'root-patch') return ctx.needsRootPatch;
     if (s.id === 'tahoe-audio') return ctx.tahoe && ctx.analogAudio;
+    if (s.id === 'simple-mtk') return ctx.simpleMtk;
     if (s.id === 'intel-wifi') return ctx.intelWifi;
     return true;
   });

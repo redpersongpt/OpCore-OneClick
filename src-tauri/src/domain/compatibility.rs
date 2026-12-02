@@ -1099,6 +1099,7 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
     }
     let mut wifi_in_recovery = false;
     let mut wifi_after_install = false;
+    let mut wifi_recovery_unverified = false;
     if let Some(nic) = &profile.wifi {
         let info = device_db::wifi_info(nic);
         let mut notes = info.notes.clone();
@@ -1148,9 +1149,10 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
                     SupportLevel::Partial
                 }
             }
-            WifiDriver::RealtekRtw88 => {
-                wifi_after_install = info.min_macos.is_none_or(|min| focus >= min);
-                if wifi_after_install {
+            WifiDriver::IntelBe200 | WifiDriver::MediaTekMt79 | WifiDriver::RealtekRtw88 => {
+                wifi_recovery_unverified = focus >= MacOsVersion::Sequoia && info.driver != WifiDriver::RealtekRtw88;
+                wifi_after_install = !wifi_recovery_unverified && info.min_macos.is_none_or(|min| focus >= min);
+                if wifi_recovery_unverified || wifi_after_install {
                     SupportLevel::Partial
                 } else {
                     SupportLevel::Unsupported
@@ -1181,13 +1183,14 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
         out.push(c);
     }
     if profile.vm.is_none() && !ethernet_works(profile, focus) && !wifi_in_recovery {
-        let mut issue = note(
-            NoteLevel::Warning,
-            "network",
-            "No network in macOS Recovery",
+        let (title, detail) = if wifi_recovery_unverified {
+            (device_db::WIFI_RECOVERY_CHECK, device_db::WIFI_RECOVERY_DETAIL)
+        } else {
+            ("No network in macOS Recovery",
             "The installer downloads macOS from Apple, but no network adapter here works in macOS Recovery. \
-             Connect a supported Ethernet adapter (use a CDC-ECM/NCM class or supported Realtek RTL8153/RTL8156 USB adapter) for the install.",
-        );
+             Connect a supported Ethernet adapter (use a CDC-ECM/NCM class or supported Realtek RTL8153/RTL8156 USB adapter) for the install.")
+        };
+        let mut issue = note(NoteLevel::Warning, "network", title, detail);
         if wifi_after_install {
             issue.detail.push_str(" Wi-Fi works after installation.");
         }
