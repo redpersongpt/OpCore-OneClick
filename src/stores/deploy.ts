@@ -68,6 +68,17 @@ interface DeployState {
   clear: () => void;
 }
 
+const identityFields = ['serialNumber', 'sizeBytes', 'model', 'vendor', 'transport', 'removable', 'partitionTable'] as const;
+
+let prepareSequence = 0;
+let cacheSequence = 0;
+let diskSequence = 0;
+
+function invalidateConfirmation() {
+  prepareSequence += 1;
+  return { confirmation: null, preparing: false, prepareError: null };
+}
+
 const flashInitial = {
   confirmation: null,
   preparing: false,
@@ -113,32 +124,41 @@ export const useDeploy = create<DeployState>((set, get) => ({
 
   refreshDisks: async () => {
     if (get().disksLoading) return;
+    const ticket = ++diskSequence;
     set({ disksLoading: true, disksError: null });
     try {
       const disks = await api.listUsbDevices();
+      if (ticket !== diskSequence) return;
       const selected = get().selected;
+      const disk = disks.find((d) => d.devicePath === selected);
+      const previous = get().disks.find((d) => d.devicePath === selected);
+      const changed = selected !== null && (
+        !disk || disk.isSystemDisk || !!disk.blockedReason ||
+        (previous && identityFields.some((field) => previous[field] !== disk[field]))
+      );
       set({
         disks,
         disksLoaded: true,
         disksLoading: false,
-        selected: selected && disks.some((d) => d.devicePath === selected) ? selected : null,
+        ...(changed ? { selected: null, ...invalidateConfirmation() } : {}),
       });
     } catch (err) {
-      set({ disksError: toAppError(err), disksLoading: false, disksLoaded: true });
+      if (ticket === diskSequence) set({ disksError: toAppError(err), disksLoading: false, disksLoaded: true });
     }
   },
 
-  select: (device) => set({ selected: device, confirmation: null, prepareError: null }),
+  select: (device) => set({ selected: device, ...invalidateConfirmation() }),
 
-  setIncludeRecovery: (value) => set({ includeRecovery: value, confirmation: null }),
+  setIncludeRecovery: (value) => set({ includeRecovery: value, ...invalidateConfirmation() }),
 
   loadRecoveryInfo: async (version) => {
-    set({ recoveryInfoFor: version, recoveryInfoError: null });
+    const ticket = ++cacheSequence;
+    set({ recoveryInfoFor: version, recoveryInfo: null, recoveryInfoError: null });
     try {
       const info = await api.getCachedRecoveryInfo(version);
-      if (get().recoveryInfoFor === version) set({ recoveryInfo: info });
+      if (ticket === cacheSequence) set({ recoveryInfo: info });
     } catch (err) {
-      if (get().recoveryInfoFor === version) set({ recoveryInfoError: toAppError(err) });
+      if (ticket === cacheSequence) set({ recoveryInfoError: toAppError(err) });
     }
   },
 
@@ -154,7 +174,8 @@ export const useDeploy = create<DeployState>((set, get) => ({
     useWizard.getState().lock('recovery');
     try {
       const info = await api.downloadRecovery(version);
-      set({ recoveryInfo: info, recoveryInfoFor: version, recoveryDownloading: false });
+      cacheSequence += 1;
+      set({ recoveryInfo: info, recoveryInfoFor: version, recoveryInfoError: null, recoveryDownloading: false });
     } catch (err) {
       const error = toAppError(err);
       set({ recoveryDownloading: false, recoveryError: isCancellation(error) ? null : error });
@@ -179,18 +200,20 @@ export const useDeploy = create<DeployState>((set, get) => ({
   prepare: async (efiPath, recovery) => {
     const device = get().selected;
     if (!device || get().preparing) return null;
+    const ticket = ++prepareSequence;
     set({ preparing: true, prepareError: null, confirmation: null });
     try {
       const confirmation = await api.flashPrepareConfirmation(device, efiPath, recovery);
+      if (ticket !== prepareSequence) return null;
       set({ confirmation, preparing: false });
       return confirmation;
     } catch (err) {
-      set({ prepareError: toAppError(err), preparing: false });
+      if (ticket === prepareSequence) set({ prepareError: toAppError(err), preparing: false });
       return null;
     }
   },
 
-  dismissConfirmation: () => set({ confirmation: null }),
+  dismissConfirmation: () => set(invalidateConfirmation()),
 
   flash: async (efiPath) => {
     const { confirmation, flashStatus } = get();
@@ -240,16 +263,19 @@ export const useDeploy = create<DeployState>((set, get) => ({
 
   resetFlash: () => {
     if (get().flashStatus === 'running') return;
-    set({ ...flashInitial });
+    set({ ...flashInitial, ...invalidateConfirmation() });
   },
 
   resetRecovery: () => {
     if (get().recoveryDownloading) return;
-    set({ ...recoveryInitial });
+    cacheSequence += 1;
+    set({ ...recoveryInitial, ...invalidateConfirmation() });
   },
 
   clear: () => {
     if (get().flashStatus === 'running' || get().recoveryDownloading) return;
+    diskSequence += 1;
+    cacheSequence += 1;
     set({
       privileges: null,
       privilegesError: null,
@@ -261,6 +287,7 @@ export const useDeploy = create<DeployState>((set, get) => ({
       includeRecovery: true,
       ...recoveryInitial,
       ...flashInitial,
+      ...invalidateConfirmation(),
     });
   },
 }));

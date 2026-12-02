@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
   flashUsb: vi.fn(),
   flashPrepareConfirmation: vi.fn(),
   downloadRecovery: vi.fn(),
+  getCachedRecoveryInfo: vi.fn(),
+  listUsbDevices: vi.fn(),
   taskCancel: vi.fn(),
 }));
 vi.mock('../bridge/api', () => ({ api }));
@@ -162,6 +164,69 @@ describe('event routing', () => {
     expect(await useDeploy.getState().flash('/efi')).toBe(false);
     expect(api.flashUsb).toHaveBeenLastCalledWith('/dev/sdb', '/efi', 'tok2', null);
     expect(useDeploy.getState().flashed).toBe(false);
+  });
+
+  it('drops an old confirmation after changing the payload and selecting the same drive again', async () => {
+    const d = useDeploy.getState();
+    d.clear();
+    d.select('/dev/sdb');
+    let finish!: (value: unknown) => void;
+    api.flashPrepareConfirmation.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
+    const old = d.prepare('/efi', '15');
+    d.setIncludeRecovery(false);
+    d.select('/dev/sdc');
+    d.select('/dev/sdb');
+    const token = { token: 'new', device: '/dev/sdb', recovery: null };
+    api.flashPrepareConfirmation.mockResolvedValueOnce(token);
+    expect(await d.prepare('/efi', null)).toEqual(token);
+    finish({ ...token, token: 'old', recovery: '15' });
+    expect(await old).toBeNull();
+    expect(useDeploy.getState().confirmation).toBe(token);
+  });
+
+  it('keeps a late prepare failure out of a new hardware session', async () => {
+    const d = useDeploy.getState();
+    d.clear();
+    d.select('/dev/sdb');
+    let fail!: (err: Error) => void;
+    api.flashPrepareConfirmation.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    const old = d.prepare('/efi', null);
+    d.clear();
+    fail(new Error('USB removed'));
+    expect(await old).toBeNull();
+    expect(useDeploy.getState().prepareError).toBeNull();
+  });
+
+  it('requires a new selection when a different drive appears at the same device path', async () => {
+    const d = useDeploy.getState();
+    d.clear();
+    const disk = { devicePath: '/dev/sdb', serialNumber: 'first', model: 'USB', sizeBytes: 16_000_000_000 };
+    api.listUsbDevices.mockResolvedValueOnce([disk]);
+    await d.refreshDisks();
+    d.select(disk.devicePath);
+    api.flashPrepareConfirmation.mockResolvedValueOnce({ device: disk.devicePath, token: 'old', recovery: null });
+    await d.prepare('/efi', null);
+    api.listUsbDevices.mockResolvedValueOnce([{ ...disk, serialNumber: 'replacement' }]);
+    await d.refreshDisks();
+    expect(useDeploy.getState()).toMatchObject({ selected: null, confirmation: null });
+    expect(await d.flash('/efi')).toBe(false);
+  });
+
+  it('keeps the latest cache lookup when the same release is requested twice', async () => {
+    const d = useDeploy.getState();
+    d.clear();
+    let finish!: (value: unknown) => void;
+    api.getCachedRecoveryInfo.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
+    const old = d.loadRecoveryInfo('15');
+    const fresh = { version: '15', verified: true };
+    api.getCachedRecoveryInfo.mockResolvedValueOnce(fresh);
+    await d.loadRecoveryInfo('15');
+    finish({ version: '15', verified: false });
+    await old;
+    expect(useDeploy.getState().recoveryInfo).toBe(fresh);
+    api.getCachedRecoveryInfo.mockRejectedValueOnce(new Error('Unavailable'));
+    await d.loadRecoveryInfo('26');
+    expect(useDeploy.getState().recoveryInfo).toBeNull();
   });
 
   it('recovery progress is applied only for the version being downloaded', async () => {

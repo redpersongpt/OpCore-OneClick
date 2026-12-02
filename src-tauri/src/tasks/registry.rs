@@ -37,6 +37,23 @@ struct TaskState {
 }
 
 impl TaskState {
+    fn new(task_id: String, kind: &str, token: CancellationToken) -> Self {
+        let now = Instant::now();
+
+        Self {
+            task_id,
+            kind: kind.to_string(),
+            status: TaskStatus::Running,
+            progress: Some(0.0),
+            message: None,
+            detail: None,
+            cancellable: kind != "usb-flash",
+            token,
+            created: now,
+            last_update: now,
+        }
+    }
+
     fn is_running(&self) -> bool {
         matches!(self.status, TaskStatus::Running)
     }
@@ -69,7 +86,6 @@ impl TaskState {
 /// only catch genuinely hung operations.
 fn stall_threshold(kind: &str) -> Duration {
     match kind {
-        "usb-flash" => Duration::from_secs(30 * 60),
         "efi-build" => Duration::from_secs(10 * 60),
         "recovery-download" => Duration::from_secs(5 * 60),
         "hardware-scan" => Duration::from_secs(3 * 60),
@@ -102,20 +118,7 @@ impl TaskRegistry {
     pub async fn create(&self, kind: &str) -> (String, CancellationToken) {
         let task_id = uuid::Uuid::new_v4().to_string();
         let token = CancellationToken::new();
-        let now = Instant::now();
-
-        let state = TaskState {
-            task_id: task_id.clone(),
-            kind: kind.to_string(),
-            status: TaskStatus::Running,
-            progress: Some(0.0),
-            message: None,
-            detail: None,
-            cancellable: true,
-            token: token.clone(),
-            created: now,
-            last_update: now,
-        };
+        let state = TaskState::new(task_id.clone(), kind, token.clone());
 
         {
             let mut tasks = self.tasks.write().await;
@@ -282,14 +285,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_confirmed_usb_write_stays_running_until_the_writer_returns() {
+        let token = CancellationToken::new();
+        let mut state = TaskState::new("1".into(), "usb-flash", token.clone());
+        assert!(!state.interrupt(TaskStatus::Cancelled, "cancelled"));
+        assert!(!state.interrupt(TaskStatus::Failed, "stalled"));
+        assert!(state.is_running() && !token.is_cancelled());
+    }
+
+    #[test]
     fn cancellation_and_the_final_save_are_mutually_exclusive() {
         let token = CancellationToken::new();
-        let now = Instant::now();
-        let mut state = TaskState {
-            task_id: "1".into(), kind: "graphics-download".into(),
-            status: TaskStatus::Running, progress: None, message: None, detail: None,
-            cancellable: false, token: token.clone(), created: now, last_update: now,
-        };
+        let mut state = TaskState::new("1".into(), "graphics-download", token.clone());
+        assert!(state.cancellable);
+        state.cancellable = false;
         assert!(!state.interrupt(TaskStatus::Cancelled, "cancelled"));
         assert!(!state.interrupt(TaskStatus::Failed, "stalled"));
         assert!(!token.is_cancelled());
