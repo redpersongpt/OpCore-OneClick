@@ -85,6 +85,7 @@ pub async fn build_efi(
     paths: State<'_, AppPaths>,
     _app: AppHandle,
 ) -> Result<BuildResult, AppError> {
+    let _cache = paths.cache_access.read().await;
     let _guard = BuildGuard::acquire()
         .ok_or_else(|| AppError::new("BUILD_IN_PROGRESS", "An EFI build is already running").recoverable())?;
     let registry: Arc<TaskRegistry> = Arc::clone(&task_registry);
@@ -196,6 +197,7 @@ async fn discard_if_cancelled(
 /// when that package is in the local cache.
 #[tauri::command]
 pub async fn validate_efi(path: String, paths: State<'_, AppPaths>) -> Result<ValidationResult, AppError> {
+    let _cache = paths.cache_access.read().await;
     let input = path.trim().to_string();
     if input.is_empty() {
         return Err(AppError::new("PATH_NOT_FOUND", "No path given").recoverable());
@@ -212,7 +214,8 @@ pub async fn validate_efi(path: String, paths: State<'_, AppPaths>) -> Result<Va
 /// Copy the built EFI folder to `destination` (a folder) and return the new
 /// path (`destination/EFI`, or `EFI-2`... when a non-empty EFI is there).
 #[tauri::command]
-pub async fn export_efi(efi_path: String, destination: String) -> Result<String, AppError> {
+pub async fn export_efi(efi_path: String, destination: String, paths: State<'_, AppPaths>) -> Result<String, AppError> {
+    let _cache = paths.cache_access.read().await;
     blocking(move || {
         build::export::export_efi(Path::new(efi_path.trim()), Path::new(destination.trim()))
             .map(|p| p.to_string_lossy().into_owned())
@@ -227,6 +230,7 @@ pub async fn export_graphics_packages(
     task_registry: State<'_, Arc<TaskRegistry>>,
     paths: State<'_, AppPaths>,
 ) -> Result<String, AppError> {
+    let _cache = paths.cache_access.read().await;
     let downloader = Downloader::new(paths.cache.clone())?;
     let (id, cancel) = task_registry.create("graphics-download").await;
     let (tx, mut rx) = tokio::sync::watch::channel((String::new(), 0.0));

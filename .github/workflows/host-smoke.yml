@@ -43,9 +43,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf dmidecode pciutils usbutils dosfstools fdisk gdisk parted qemu-system-x86 ovmf mtools tesseract-ocr
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf dmidecode pciutils usbutils dosfstools fdisk gdisk parted qemu-system-x86 ovmf mtools tesseract-ocr dbus-x11 xvfb xauth xdotool
       - name: Scan, build and validate
         run: cargo test --locked --test host_smoke -- --ignored --nocapture
+      - name: Reopen the running desktop app
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a bash tests/host_smoke/reopen-app.sh
       - name: Write and read back signed Apple Recovery
         if: runner.os == 'Linux' && inputs.apple_recovery
         run: cargo test --locked --test recovery_media -- --ignored --nocapture

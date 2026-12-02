@@ -133,6 +133,10 @@ pub async fn clear_app_cache(paths: tauri::State<'_, crate::paths::AppPaths>) ->
         .recoverable());
     }
 
+    let _cache = paths.cache_access.try_write().map_err(|_| AppError::new(
+        "BUSY", "The installer files are in use. Wait for the operation to finish before clearing the cache.",
+    ).recoverable())?;
+
     for dir in [&paths.builds, &paths.recovery, &paths.cache, &paths.work] {
         if dir.exists() {
             std::fs::remove_dir_all(dir).map_err(|e| {

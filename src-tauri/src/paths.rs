@@ -2,9 +2,13 @@
 //! managed as Tauri state.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tokio::sync::RwLock;
 
 #[derive(Debug, Clone)]
 pub struct AppPaths {
+    /// Shared by cache users. Clearing the cache takes exclusive access.
+    pub(crate) cache_access: Arc<RwLock<()>>,
     /// Persistent app data (state, builds).
     pub data: PathBuf,
     /// Download cache (content addressed by SHA-256) — safe to delete.
@@ -22,6 +26,7 @@ pub struct AppPaths {
 impl AppPaths {
     pub fn new(data: &Path, cache: &Path) -> Self {
         let paths = Self {
+            cache_access: Arc::new(RwLock::new(())),
             data: data.to_path_buf(),
             cache: cache.join("downloads"),
             builds: data.join("builds"),

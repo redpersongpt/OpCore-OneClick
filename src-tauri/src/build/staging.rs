@@ -50,10 +50,12 @@ impl StagingDir {
             return Err(AppError::new("BUILD_EXISTS", format!("{} already exists", target.display())));
         }
         let path = builds_dir.join(format!("{STAGING_PREFIX}{build_id}"));
-        if path.exists() {
-            std::fs::remove_dir_all(&path)?;
+        if let Err(error) = std::fs::create_dir(&path) {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                return Err(AppError::new("BUILD_EXISTS", format!("{} is already in use", path.display())));
+            }
+            return Err(error.into());
         }
-        std::fs::create_dir(&path)?;
         Ok(Self { path, target, committed: false })
     }
 
@@ -95,7 +97,9 @@ pub fn clean_stale_staging(builds_dir: &Path) {
     let Ok(entries) = std::fs::read_dir(builds_dir) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(STAGING_PREFIX) {
+        if name.strip_prefix(STAGING_PREFIX).is_some_and(is_build_id)
+            && entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
             if let Err(e) = std::fs::remove_dir_all(entry.path()) {
                 tracing::warn!(dir = %entry.path().display(), error = %e, "could not remove a stale staging directory");
             }
@@ -288,6 +292,19 @@ mod tests {
         clean_stale_staging(builds);
         assert!(!builds.join(".staging-20200101-000000-00000000").exists());
         assert!(builds.join("20200101-000000-00000000").exists());
+    }
+
+    #[test]
+    fn staging_never_replaces_an_existing_export_or_an_unrelated_directory() {
+        let tmp = TempDir::new("staging");
+        let first = StagingDir::create(tmp.path(), "OpenCore-Graphics-sample").unwrap();
+        let payload = first.path().join("download.zip");
+        std::fs::write(&payload, b"package").unwrap();
+        let collision = StagingDir::create(tmp.path(), "OpenCore-Graphics-sample").unwrap_err();
+        assert_eq!(collision.code, "BUILD_EXISTS");
+        clean_stale_staging(tmp.path());
+        assert_eq!(std::fs::read(payload).unwrap(), b"package");
+        first.commit().unwrap();
     }
 
     #[test]

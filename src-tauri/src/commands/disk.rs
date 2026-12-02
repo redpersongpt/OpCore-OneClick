@@ -175,6 +175,7 @@ async fn installer_payload(
 pub async fn installer_minimum_disk_bytes(
     efi_path: String, recovery: Option<MacOsVersion>, paths: State<'_, AppPaths>,
 ) -> Result<u64, AppError> {
+    let _cache = paths.cache_access.read().await;
     let (efi, recovery, _) = installer_payload(&efi_path, recovery, &paths).await?;
     crate::safety::flash_plan::minimum_disk_bytes(payload::required_capacity(&efi, recovery.as_ref()))
 }
@@ -189,6 +190,7 @@ pub async fn flash_prepare_confirmation(
     security: State<'_, Arc<FlashSecurityContext>>,
     paths: State<'_, AppPaths>,
 ) -> Result<FlashConfirmation, AppError> {
+    let _cache = paths.cache_access.read().await;
     ensure_can_write()?;
     let all = platform::list_disks().await?;
     let state = current_state(&all, &device, &efi_path, recovery, &paths).await?;
@@ -270,6 +272,7 @@ pub async fn flash_usb(
     paths: State<'_, AppPaths>,
     app: AppHandle,
 ) -> Result<(), AppError> {
+    let _cache = paths.cache_access.read().await;
     let _guard = FlashGuard::acquire()
         .ok_or_else(|| AppError::new("FLASH_IN_PROGRESS", "Another USB drive is being written").recoverable())?;
     if crate::commands::recovery::download_in_progress() {

@@ -1069,6 +1069,7 @@ pub async fn download_recovery(
     paths: State<'_, AppPaths>,
     app: AppHandle,
 ) -> Result<RecoveryCacheInfo, AppError> {
+    let _cache = paths.cache_access.read().await;
     let _guard = DownloadGuard::acquire().ok_or_else(busy_downloading)?;
     if crate::commands::disk::flash_in_progress() {
         return Err(AppError::new("BUSY", "Wait until the USB drive is written before downloading").recoverable());
@@ -1127,11 +1128,13 @@ pub async fn download_recovery(
 
 #[tauri::command]
 pub async fn get_cached_recovery_info(version: MacOsVersion, paths: State<'_, AppPaths>) -> Result<RecoveryCacheInfo, AppError> {
+    let _cache = paths.cache_access.read().await;
     cache_info(&paths.recovery_dir(version.id()), version).await
 }
 
 #[tauri::command]
 pub async fn clear_recovery_cache(paths: State<'_, AppPaths>) -> Result<(), AppError> {
+    let _cache = paths.cache_access.read().await;
     let _guard = DownloadGuard::acquire().ok_or_else(busy_downloading)?;
     if crate::commands::disk::flash_in_progress() {
         return Err(AppError::new("BUSY", "The recovery image is being written to a USB drive").recoverable());
