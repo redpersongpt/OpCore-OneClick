@@ -29,7 +29,7 @@ printf 'label: dos\n,40M,L\n,,L\n' | sfdisk --quiet "$DEV"
 udevadm settle
 . "$PARTITION_SCRIPT"
 [ "$(lsblk -dnro PTTYPE "$DEV")" = gpt ]
-[ "$(lsblk -lnro TYPE "$DEV" | grep -cx part)" = 1 ]
+[ "$(lsblk -lno TYPE "$DEV" | grep -cx part)" = 1 ]
 [ "$(blkid -p -s TYPE -o value "$PART")" = vfat ]
 [ "$(blkid -p -s LABEL -o value "$PART")" = OPENCORE ]
 mount -t vfat -o nodev,nosuid,noexec "$PART" "$MNT"
