@@ -15,7 +15,7 @@ use crate::contracts::{
 };
 use crate::error::AppError;
 use crate::platform::common::{
-    acpi_hid_from_pnp_id, base_clock_from_brand, clean_dmi, clean_text, hid_input_vendor, input_vendor,
+    acpi_hid_from_pnp_id, base_clock_from_brand, clean_dmi, clean_text, hid_input_vendor, input_collections, input_vendor,
     is_hdmi_codec_vendor, location_path_to_acpi_path, location_path_to_device_path,
     normalize_acpi_path, normalize_mac, parse_pnp_id, parse_processor_description,
     pci_class_from_compatible_id, resolve_hypervisor, storage_kind_from_class, usb_controller_kind,
@@ -883,7 +883,8 @@ impl<'a> View<'a> {
                 || key.contains("{00001124-") || key.contains("{00001812-") || key.contains("_VID&");
             let acpi = parent.as_deref().is_some_and(|p| p.starts_with(r"ACPI\"));
             let usb = parent.as_deref().is_some_and(|p| p.starts_with(r"USB\"));
-            if !acpi && (bluetooth || usb || ids.vendor_id.is_some()) {
+            let collection_hid = hid_from_collection_id(&d.id);
+            if !acpi && (bluetooth || usb || (collection_hid.is_none() && ids.vendor_id.is_some())) {
                 let device = InputDevice {
                     name: display_name(d, &ids, "HID device"),
                     kind: usage.kind(),
@@ -895,7 +896,7 @@ impl<'a> View<'a> {
                 continue;
             }
             let owner =
-                parent.or_else(|| hid_from_collection_id(&d.id).map(|h| format!("HID:{h}")));
+                parent.or_else(|| collection_hid.map(|h| format!("HID:{h}")));
             if let Some(owner) = owner {
                 usages.entry(owner).or_default().push((usage, vendor));
             }
@@ -911,49 +912,29 @@ impl<'a> View<'a> {
                 continue;
             }
             let hid = acpi_hid_from_pnp_id(&d.id);
-            let mut vendor = input_vendor(hid.as_deref(), &d.name);
-            let kind = if ps2 {
-                if d.is_class("Keyboard") {
+            let device = InputDevice {
+                name: display_name(d, &d.ids(), if ps2 { "PS/2 device" } else { "I2C HID device" }),
+                kind: InputKind::Other,
+                bus: if ps2 { "ps2" } else { "i2c" }.into(),
+                vendor: input_vendor(hid.as_deref(), &d.name),
+                hardware_id: hid.clone(),
+            };
+            if ps2 {
+                let kind = if d.is_class("Keyboard") {
                     InputKind::Keyboard
-                } else if is_touchpad_vendor(vendor.as_deref()) || is_touchpad_name(&d.name) {
+                } else if is_touchpad_vendor(device.vendor.as_deref()) || is_touchpad_name(&d.name) {
                     InputKind::Touchpad
                 } else {
                     InputKind::Mouse
-                }
-            } else {
-                let mut seen = usages.get(&d.key()).cloned().unwrap_or_default();
-                if let Some(h) = &hid {
-                    seen.extend(
-                        usages
-                            .get(&format!("HID:{h}"))
-                            .into_iter()
-                            .flatten()
-                            .copied(),
-                    );
-                }
-                let best = seen.into_iter().max();
-                if vendor.is_none() {
-                    vendor = best.and_then(|(_, id)| id.map(str::to_owned));
-                }
-                match best.map(|(usage, _)| usage) {
-                    Some(Usage::Mouse) if is_touchpad_vendor(vendor.as_deref()) => {
-                        InputKind::Touchpad
-                    }
-                    Some(usage) => usage.kind(),
-                    None => InputKind::Other,
-                }
-            };
-            out.push(InputDevice {
-                name: display_name(
-                    d,
-                    &d.ids(),
-                    if ps2 { "PS/2 device" } else { "I2C HID device" },
-                ),
-                kind,
-                bus: if ps2 { "ps2" } else { "i2c" }.into(),
-                hardware_id: hid,
-                vendor,
-            });
+                };
+                out.push(InputDevice { kind, ..device });
+                continue;
+            }
+            let mut seen = usages.remove(&d.key()).unwrap_or_default();
+            if let Some(fallback) = hid.as_ref().and_then(|h| usages.get(&format!("HID:{h}"))) {
+                seen.extend_from_slice(fallback);
+            }
+            out.extend(i2c_collections(device, &seen));
         }
 
         let mut seen = HashSet::new();
@@ -1056,6 +1037,25 @@ impl Usage {
             Usage::Touchpad => InputKind::Touchpad,
         }
     }
+}
+
+fn i2c_collections(device: InputDevice, seen: &[(Usage, Option<&str>)]) -> Vec<InputDevice> {
+    if seen.is_empty() {
+        return vec![device];
+    }
+    let mut controls = input_collections(seen.iter().map(|(usage, vendor)| {
+        InputDevice {
+            kind: usage.kind(),
+            vendor: device.vendor.clone().or_else(|| vendor.map(str::to_owned)),
+            ..device.clone()
+        }
+    }).collect());
+    for control in &mut controls {
+        if control.kind == InputKind::Mouse && is_touchpad_vendor(control.vendor.as_deref()) {
+            control.kind = InputKind::Touchpad;
+        }
+    }
+    controls
 }
 
 /// Top-level usage of a HID collection from its generic hardware ids.

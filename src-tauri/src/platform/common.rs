@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use crate::contracts::{InputDevice, InputKind};
 use crate::error::AppError;
 use crate::tasks::cancellation::CancellationToken;
 
@@ -638,6 +639,27 @@ pub fn resolve_hypervisor(
 }
 
 // ─── Vendor hints and text cleanup ──────────────────────────────────────────
+
+/// Top-level collections on one HID device can represent independent
+/// controls. A digitizer often has a second collection for mouse emulation.
+pub fn input_collections(mut devices: Vec<InputDevice>) -> Vec<InputDevice> {
+    let vendor = devices.iter().find_map(|d| d.vendor.clone());
+    let identified = devices.iter().any(|d| d.kind != InputKind::Other);
+    let digitizer = devices.iter().any(|d| matches!(d.kind, InputKind::Touchpad | InputKind::Touchscreen));
+    let mut kinds = Vec::new();
+    devices.retain_mut(|d| {
+        if (d.kind == InputKind::Mouse && digitizer) || (d.kind == InputKind::Other && identified)
+            || kinds.contains(&d.kind) {
+            return false;
+        }
+        kinds.push(d.kind);
+        if d.vendor.is_none() {
+            d.vendor.clone_from(&vendor);
+        }
+        true
+    });
+    devices
+}
 
 pub fn hid_input_vendor(id: u16) -> Option<&'static str> {
     match id {

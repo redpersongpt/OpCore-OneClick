@@ -230,18 +230,18 @@ pub fn parse_input_devices(text: &str) -> Vec<ProcInputDevice> {
     out
 }
 
-/// ACPI id inside an I2C client name or sysfs path ("i2c-SYNA2393:00" → "SYNA2393").
-pub fn hid_from_i2c_name(text: &str) -> Option<String> {
-    text.split('/').find_map(|segment| {
-        let name = segment.strip_prefix("i2c-").unwrap_or(segment);
+/// Linux appends an instance to ACPI client names. A controller higher in
+/// the sysfs path can have an ACPI id of its own.
+pub fn i2c_client_name(text: &str) -> Option<&str> {
+    fn client(name: &str) -> Option<&str> {
         let (hid, instance) = name.split_once(':')?;
-        let ok = (4..=9).contains(&hid.len())
-            && hid
-                .chars()
-                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-            && instance.chars().all(|c| c.is_ascii_digit());
-        ok.then(|| hid.to_string())
-    })
+        ((4..=9).contains(&hid.len())
+            && hid.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            && instance.len() >= 2 && instance.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then_some(name)
+    }
+    text.rsplit('/').find_map(|part| client(part.strip_prefix("i2c-")?))
+        .or_else(|| client(text))
 }
 
 /// "PNP: SYN3286 PNP0f13" (serio `firmware_id`) → ["SYN3286", "PNP0F13"].
@@ -435,8 +435,8 @@ B: EV=21
         assert_eq!(devices[1].vendor, 0x06cb);
         assert_eq!(devices[1].props, 5);
         assert_eq!(
-            hid_from_i2c_name(&devices[1].sysfs).as_deref(),
-            Some("SYNA2393")
+            i2c_client_name(&devices[1].sysfs),
+            Some("SYNA2393:00")
         );
         assert_eq!(devices[2].name, "Lid Switch");
     }
@@ -444,10 +444,10 @@ B: EV=21
     #[test]
     fn small_attributes() {
         assert_eq!(
-            hid_from_i2c_name("i2c-ELAN0662:00").as_deref(),
-            Some("ELAN0662")
+            i2c_client_name("i2c-ELAN0662:00"),
+            Some("ELAN0662:00")
         );
-        assert_eq!(hid_from_i2c_name("i2c-1"), None);
+        assert_eq!(i2c_client_name("i2c-1"), None);
         assert_eq!(
             serio_firmware_ids("PNP: SYN3286 PNP0f13"),
             ["SYN3286", "PNP0F13"]

@@ -52,3 +52,25 @@ fn hid_transport_reaches_the_laptop_profile() {
     assert_eq!(profile.input.touchpad_vendor, Some(TouchpadVendor::Alps));
     assert_eq!(profile.input.touchpad_hid.as_deref(), Some("DELL081C"));
 }
+
+#[test]
+fn composite_i2c_device_keeps_keyboard_and_touch_collections() {
+    use app_lib::domain::model::InputBus;
+    use platform::windows::inventory::{assemble, parse, NativeFacts};
+
+    let inventory = parse(r#"{
+      "devices": [
+        {"PNPDeviceID":"ACPI\\ELAN1234\\1","PNPClass":"HIDClass","Service":"hidi2c"},
+        {"PNPDeviceID":"HID\\ELAN1234&Col01\\1","PNPClass":"Keyboard"},
+        {"PNPDeviceID":"HID\\ELAN1234&Col02\\1","PNPClass":"Mouse"},
+        {"PNPDeviceID":"HID\\ELAN1234&Col03\\1","PNPClass":"HIDClass","HardwareID":["HID_DEVICE_UP:000D_U:0005"]},
+        {"PNPDeviceID":"HID\\ELAN1234&Col04\\1","PNPClass":"HIDClass","HardwareID":["HID_DEVICE_UP:000D_U:0004"]}
+      ]
+    }"#).unwrap();
+    let scan = assemble(&inventory, &NativeFacts::default());
+    let profile = app_lib::domain::profile::build_profile(&scan);
+    assert_eq!(profile.input.keyboard_bus, InputBus::I2c);
+    assert_eq!(profile.input.touchpad_bus, Some(InputBus::I2c));
+    assert!(profile.input.has_touchscreen);
+    assert_eq!(scan.input.len(), 3);
+}

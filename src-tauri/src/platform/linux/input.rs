@@ -2,11 +2,13 @@
 //! for bound devices, serio `firmware_id` for PS/2 ids and ACPI-enumerated
 //! I2C clients for HID-over-I2C devices that have no driver yet.
 
+use std::collections::HashMap;
+
 use crate::contracts::{InputDevice, InputKind};
-use crate::platform::common::{hid_input_vendor, input_vendor};
+use crate::platform::common::{hid_input_vendor, input_collections, input_vendor};
 
 use super::parse::{
-    hid_from_i2c_name, parse_input_devices, serio_firmware_ids, ProcInputDevice, BUS_BLUETOOTH,
+    i2c_client_name, parse_input_devices, serio_firmware_ids, ProcInputDevice, BUS_BLUETOOTH,
     BUS_I2C, BUS_I8042, BUS_RMI, BUS_USB,
 };
 use super::sysfs::SysRoot;
@@ -20,7 +22,8 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
     let text = sys
         .read_bytes("/proc/bus/input/devices")
         .map(|b| String::from_utf8_lossy(&b).into_owned());
-    let mut out: Vec<InputDevice> = Vec::new();
+    let mut groups: Vec<Vec<InputDevice>> = Vec::new();
+    let mut clients: HashMap<String, usize> = HashMap::new();
     for device in parse_input_devices(&text.unwrap_or_default()) {
         let bus = match device.bus {
             BUS_I8042 => "ps2",
@@ -34,10 +37,15 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
         if kind == InputKind::Other && matches!(bus, "usb" | "bluetooth") {
             continue;
         }
-        let hardware_id = match bus {
-            "i2c" => hid_from_i2c_name(&device.sysfs).or_else(|| hid_from_i2c_name(&device.phys)),
-            "ps2" => serio_hardware_id(sys, &device.phys),
-            _ => None,
+        let client = if bus == "i2c" {
+            i2c_client_name(&device.sysfs).or_else(|| i2c_client_name(&device.phys))
+        } else {
+            None
+        };
+        let hardware_id = if bus == "ps2" {
+            serio_hardware_id(sys, &device.phys)
+        } else {
+            client.and_then(|name| name.split_once(':')).map(|(hid, _)| hid.to_owned())
         };
         let vendor = input_vendor(hardware_id.as_deref(), &device.name).or_else(|| {
             if !matches!(device.bus, BUS_RMI | BUS_I2C | BUS_USB) {
@@ -45,32 +53,20 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
             }
             hid_input_vendor(device.vendor).map(str::to_owned)
         });
-        // An I2C HID device registers one input device per collection
-        // ("… Mouse" and "… Touchpad"): keep one entry with the most
-        // specific kind.
-        if let Some(existing) = out.iter_mut().find(|d| {
-            bus == "i2c" && d.bus == "i2c" && hardware_id.is_some() && d.hardware_id == hardware_id
-        }) {
-            if existing.vendor.is_none() {
-                existing.vendor = vendor;
-            }
-            if rank(kind) > rank(existing.kind) {
-                existing.kind = kind;
-                existing.name = device.name;
-            }
-            continue;
+        let input = InputDevice { vendor, name: device.name, kind, bus: bus.into(), hardware_id };
+        if let Some(name) = client {
+            let group = clients.entry(name.to_owned()).or_insert_with(|| {
+                groups.push(Vec::new());
+                groups.len() - 1
+            });
+            groups[*group].push(input);
+        } else if !groups.iter().flatten().any(|d| d.name == input.name && d.kind == kind
+            && d.bus == bus && d.hardware_id == input.hardware_id)
+        {
+            groups.push(vec![input]);
         }
-        if out.iter().any(|d| d.name == device.name && d.kind == kind && d.bus == bus && d.hardware_id == hardware_id) {
-            continue;
-        }
-        out.push(InputDevice {
-            vendor,
-            name: device.name,
-            kind,
-            bus: bus.into(),
-            hardware_id,
-        });
     }
+    let mut out: Vec<_> = groups.into_iter().flat_map(input_collections).collect();
 
     // HID-over-I2C clients enumerated from ACPI but without an input device.
     for client in sys.list("/sys/bus/i2c/devices") {
@@ -84,11 +80,11 @@ pub fn collect(sys: &SysRoot) -> Vec<InputDevice> {
             .to_ascii_uppercase();
         let hid_over_i2c = modalias.contains("PNP0C50") || modalias.contains("ACPI0C50");
         let vendor = input_vendor(Some(&hid), "");
-        if !(hid_over_i2c || vendor.is_some())
-            || out
-                .iter()
-                .any(|d| d.hardware_id.as_deref() == Some(hid.as_str()))
-        {
+        let already_bound = match i2c_client_name(&client) {
+            Some(name) => clients.contains_key(name),
+            None => out.iter().any(|d| d.bus == "i2c" && d.hardware_id.as_deref() == Some(&hid)),
+        };
+        if !(hid_over_i2c || vendor.is_some()) || already_bound {
             continue;
         }
         out.push(InputDevice {
@@ -144,15 +140,6 @@ fn classify(device: &ProcInputDevice) -> InputKind {
     }
 }
 
-fn rank(kind: InputKind) -> u8 {
-    match kind {
-        InputKind::Touchpad => 4,
-        InputKind::Touchscreen => 3,
-        InputKind::Keyboard => 2,
-        InputKind::Mouse => 1,
-        InputKind::Other => 0,
-    }
-}
 
 /// "isa0060/serio1/input0" → first PnP id of `/sys/bus/serio/devices/serio1/firmware_id`.
 /// Pass-through ports ("synaptics-pt/serio0/input0", a TrackPoint behind
@@ -233,6 +220,31 @@ H: Handlers=kbd event3
 B: PROP=0
 B: EV=3
 "#;
+
+    #[test]
+    fn composite_collections_keep_distinct_controls_and_acpi_instances() {
+        let t = Tree::new("input-composite-clients");
+        let mut records = String::new();
+        for (instance, name, handlers, events) in [
+            ("00", "Mouse", "mouse0", "17"),
+            ("00", "Keyboard", "kbd", "100013"),
+            ("00", "Touchpad", "mouse1", "1b"),
+            ("00", "Touchscreen", "event3", "1b"),
+            ("0a", "Mouse", "mouse2", "17"),
+        ] {
+            records.push_str(&format!(
+                "I: Bus=0018 Vendor=04f3 Product=0001 Version=0100\nN: Name=\"{name}\"\n\
+                 S: Sysfs=/devices/platform/AMDI0010:00/i2c-0/i2c-ELAN1234:{instance}/input/input1\n\
+                 H: Handlers={handlers}\nB: EV={events}\n\n"
+            ));
+        }
+        t.file("/proc/bus/input/devices", &records);
+        let devices = collect(&SysRoot::new(&t.root));
+        assert_eq!(devices.len(), 4);
+        for kind in [InputKind::Keyboard, InputKind::Touchpad, InputKind::Touchscreen, InputKind::Mouse] {
+            assert!(devices.iter().any(|d| d.kind == kind && d.hardware_id.as_deref() == Some("ELAN1234")));
+        }
+    }
 
     #[test]
     fn secondary_collection_identifies_the_touchpad_vendor() {
