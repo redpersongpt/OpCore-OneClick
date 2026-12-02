@@ -3,6 +3,27 @@
 All notable changes to OpCore-OneClick. Versions before 4.0.0 describe the
 earlier Electron app; 4.0.0 moved to Tauri and a new app-data location.
 
+## 6.2.0 — 2026-12-02
+
+### Laptop hardware
+
+- Follow the keyboard, touchpad and touchscreen connections separately, including composite HID devices. Select the input drivers from the actual bus.
+- Match Intel BE200-family and MediaTek MT7921/MT7922 Wi-Fi modules by PCI ID and macOS version. Match MediaTek Bluetooth firmware to the companion USB device. The plan explains when Recovery needs another network connection.
+- Distinguish firmware display output from acceleration on newer NVIDIA and Intel Xe laptops. Offer experimental post-install setup for the Radeon 660M and 680M on Sequoia and Tahoe. The review and offline packages describe what each driver supports.
+- Include the files needed for offline graphics setup and show post-install steps for the hardware in the current build. Refresh the pinned downloads for Realtek network adapters and Navi 22 graphics.
+
+### Installer and USB ports
+
+- Import a USBToolBox port map, check its controller and port limits, and load it after USBToolBox in the EFI. Reopening the same hardware profile restores the imported map.
+- Write a GPT EFI System Partition on Linux with any of the three supported partitioning tools. Check the space required on FAT32 before erasing the drive.
+- Discard an old flash confirmation when the device or payload changes. Reopening the app brings the running window forward and keeps an active write or build intact.
+- Preserve the signed Recovery image through copying and readback. On macOS, remove AppleDouble metadata from the installer payload before verification.
+
+### Verification
+
+- Build complete OpenCore 1.0.8 EFIs across 355 hardware and macOS combinations and validate each configuration with the matching ocvalidate.
+- Exercise the Windows writer on a repartitioned virtual disk and the Linux writer on loop devices. The extended Linux test boots the written installer in OVMF, checks the Recovery picker entry and launches OpenShell.
+
 ## 6.1.1 — 2026-12-02
 
 - Follow the Windows HID parent to identify internal I²C devices, including Alps touchpads that expose a USB-style vendor and product ID.
