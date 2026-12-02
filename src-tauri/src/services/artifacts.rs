@@ -16,7 +16,7 @@ use walkdir::WalkDir;
 use crate::contracts::ArtifactStatus;
 use crate::domain::kext_catalog::{self, ArchiveKind, KextCatalogEntry, Pin};
 use crate::error::AppError;
-use crate::services::http::{is_sha256_hex, sleep_cancellable, Downloader, FetchedBytes, ProgressFn};
+use crate::services::http::{is_sha256_hex, sleep_cancellable, Downloader, FetchedBytes, ProgressFn, ReleaseAsset};
 use crate::tasks::cancellation::CancellationToken;
 
 /// Marker written into an extraction directory once it is complete.
@@ -25,7 +25,7 @@ const COMPLETE_MARKER: &str = ".complete";
 const MAX_TOTAL_UNCOMPRESSED: u64 = 512 * 1024 * 1024;
 const MAX_ENTRY_UNCOMPRESSED: u64 = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 20_000;
-/// Extra attempts for unpinned CI artifacts whose proxy answers 404 while it
+/// Extra attempts for nested CI artifacts whose proxy answers 404 while it
 /// looks the artifact up.
 const NIGHTLY_NOT_FOUND_RETRIES: u32 = 2;
 
@@ -84,7 +84,7 @@ fn host_utility(root: &Path, tool: &str) -> Option<PathBuf> {
 struct Source {
     version: String,
     url: String,
-    sha256: Option<String>,
+    sha256: String,
     latest: bool,
 }
 
@@ -93,9 +93,17 @@ impl Source {
         Source {
             version: pin.version.to_string(),
             url: pin.url.to_string(),
-            sha256: pin.sha256.map(str::to_string),
+            sha256: pin.sha256.into(),
             latest: false,
         }
+    }
+
+    fn newer_release(tag: &str, asset: &ReleaseAsset, pin: &Pin) -> Option<Self> {
+        let version = version_from_tag(tag);
+        if asset.url == pin.url || !crate::domain::version::is_newer(&version, pin.version) {
+            return None;
+        }
+        Some(Self { version, url: asset.url.clone(), sha256: asset.sha256()?, latest: true })
     }
 }
 
@@ -145,15 +153,7 @@ async fn latest_opencore(dl: &Downloader, debug: bool, pin: &Pin) -> Result<Opti
         release.assets.iter().find(|a| re.is_match(&a.name)).ok_or_else(|| {
             AppError::new("ASSET_NOT_FOUND", format!("OpenCorePkg {} has no {flavour} zip", release.tag))
         })?;
-    if asset.url == pin.url {
-        return Ok(None);
-    }
-    Ok(Some(Source {
-        version: version_from_tag(&release.tag),
-        url: asset.url.clone(),
-        sha256: asset.sha256(),
-        latest: true,
-    }))
+    Ok(Source::newer_release(&release.tag, asset, pin))
 }
 
 async fn install_opencore(
@@ -169,15 +169,12 @@ async fn install_opencore(
     let name_for = |sha: &str| format!("{}-{flavour}-{}", sanitize(&source.version), short(sha));
     let package = |root: PathBuf, status| OpenCorePackage { version: source.version.clone(), debug, root, status };
 
-    if let Some(sha) = &source.sha256 {
-        let dir = base.join(name_for(sha));
-        if is_complete(&dir) {
-            return Ok(package(dir, ArtifactStatus::Cached));
-        }
+    let dir = base.join(name_for(&source.sha256));
+    if is_complete(&dir) {
+        return Ok(package(dir, ArtifactStatus::Cached));
     }
-    let fetched = dl.fetch_verified(&source.url, source.sha256.as_deref(), cancel, progress).await?;
+    let fetched = dl.fetch_verified(&source.url, Some(&source.sha256), cancel, progress).await?;
     let status = if fetched.from_cache { ArtifactStatus::Cached } else { ArtifactStatus::Downloaded };
-    let dir = base.join(name_for(&fetched.sha256));
     if !is_complete(&dir) {
         let bytes = fetched.bytes;
         let target = dir.clone();
@@ -249,7 +246,7 @@ pub async fn fetch_ocbinarydata_with_progress(
     let pin = kext_catalog::ocbinarydata();
     let dir = work_dir.join("ocbinarydata").join(short(pin.version));
     if !is_complete(&dir) {
-        let fetched = dl.fetch_verified(pin.url, pin.sha256, cancel, progress).await?;
+        let fetched = dl.fetch_verified(pin.url, Some(pin.sha256), cancel, progress).await?;
         let bytes = fetched.bytes;
         let target = dir.clone();
         run_blocking(move || {
@@ -350,15 +347,7 @@ async fn latest_kext(dl: &Downloader, entry: &KextCatalogEntry) -> Result<Option
     let asset = release.assets.iter().find(|a| re.is_match(&a.name) && !is_debug_asset(&a.name)).ok_or_else(|| {
         AppError::new("ASSET_NOT_FOUND", format!("{} {} has no matching release asset", entry.repo, release.tag))
     })?;
-    if asset.url == entry.pin.url {
-        return Ok(None);
-    }
-    Ok(Some(Source {
-        version: version_from_tag(&release.tag),
-        url: asset.url.clone(),
-        sha256: asset.sha256(),
-        latest: true,
-    }))
+    Ok(Source::newer_release(&release.tag, asset, &entry.pin))
 }
 
 fn is_debug_asset(name: &str) -> bool {
@@ -383,16 +372,13 @@ async fn install_kext(
         bundles_dir: dir.join("bundles"),
     };
 
-    if let Some(sha) = &source.sha256 {
-        let dir = base.join(name_for(sha));
-        if is_complete(&dir) {
-            return Ok(result(dir, ArtifactStatus::Cached));
-        }
+    let dir = base.join(name_for(&source.sha256));
+    if is_complete(&dir) {
+        return Ok(result(dir, ArtifactStatus::Cached));
     }
-    let nightly = source.sha256.is_none() && entry.archive == ArchiveKind::NestedZip;
-    let fetched = fetch_archive(dl, &source.url, source.sha256.as_deref(), nightly, cancel, progress).await?;
+    let nightly = entry.archive == ArchiveKind::NestedZip;
+    let fetched = fetch_archive(dl, &source.url, &source.sha256, nightly, cancel, progress).await?;
     let status = if fetched.from_cache { ArtifactStatus::Cached } else { ArtifactStatus::Downloaded };
-    let dir = base.join(name_for(&fetched.sha256));
     if !is_complete(&dir) {
         let bytes = fetched.bytes;
         let target = dir.clone();
@@ -426,20 +412,20 @@ async fn install_kext(
     Ok(result(dir, status))
 }
 
-/// Download an archive. Unpinned CI artifacts (`nightly`) come through a
+/// Download an archive. Nested CI artifacts (`nightly`) come through a
 /// proxy that sometimes answers 404 before it finds the artifact, so a 404
 /// is retried a few times for them; everything else fails on 404 at once.
 async fn fetch_archive(
     dl: &Downloader,
     url: &str,
-    sha256: Option<&str>,
+    sha256: &str,
     nightly: bool,
     cancel: &CancellationToken,
     progress: Option<ProgressFn<'_>>,
 ) -> Result<FetchedBytes, AppError> {
     let mut attempt = 0;
     loop {
-        match dl.fetch_verified(url, sha256, cancel, progress).await {
+        match dl.fetch_verified(url, Some(sha256), cancel, progress).await {
             Err(e) if nightly && e.code == "HTTP_NOT_FOUND" && attempt < NIGHTLY_NOT_FOUND_RETRIES => {
                 attempt += 1;
                 tracing::warn!(url, attempt, "artifact not found yet, asking again");
@@ -461,7 +447,7 @@ pub async fn fetch_dortania_ssdt(
         AppError::new("SSDT_NOT_AVAILABLE", format!("Dortania does not provide a prebuilt {file_name}"))
             .with_context(json!({ "file": file_name }))
     })?;
-    let bytes = dl.fetch_bytes(pin.url, pin.sha256, cancel, None).await?;
+    let bytes = dl.fetch_bytes(pin.url, Some(pin.sha256), cancel, None).await?;
     crate::services::ocvalidate::check_aml(&bytes)
         .map_err(|why| AppError::new("SSDT_INVALID", format!("{file_name}: {why}")))?;
     Ok(bytes)
@@ -1151,7 +1137,7 @@ mod tests {
         assert_eq!(version_from_tag("nightly"), "nightly");
     }
 
-    fn test_entry(url: &'static str, sha: Option<&'static str>, archive: ArchiveKind) -> KextCatalogEntry {
+    fn test_entry(url: &'static str, sha: &'static str, archive: ArchiveKind) -> KextCatalogEntry {
         KextCatalogEntry {
             id: "TestKext",
             repo: "",
@@ -1178,7 +1164,7 @@ mod tests {
         let body = zip.clone();
         let srv = serve(move |_, _| Reply::ok(&body)).await;
         let dl = Downloader::new(tmp.0.join("cache")).unwrap();
-        let entry = test_entry(leak(format!("{}/TestKext.zip", srv.base)), Some(sha), ArchiveKind::Zip);
+        let entry = test_entry(leak(format!("{}/TestKext.zip", srv.base)), sha, ArchiveKind::Zip);
         let work = tmp.0.join("work");
         let cancel = CancellationToken::new();
 
@@ -1210,11 +1196,11 @@ mod tests {
         let cancel = CancellationToken::new();
         let url = leak(format!("{}/k.zip", srv.base));
 
-        let wrong = test_entry(url, Some(leak(sha256_hex(b"something else"))), ArchiveKind::Zip);
+        let wrong = test_entry(url, leak(sha256_hex(b"something else")), ArchiveKind::Zip);
         assert_eq!(fetch_kext(&dl, &wrong, &tmp.0, false, &cancel).await.unwrap_err().code, "SHA256_MISMATCH");
 
         // Hash matches but TestPlugin.kext is absent.
-        let incomplete = test_entry(url, Some(leak(sha256_hex(&zip))), ArchiveKind::Zip);
+        let incomplete = test_entry(url, leak(sha256_hex(&zip)), ArchiveKind::Zip);
         assert_eq!(fetch_kext(&dl, &incomplete, &tmp.0, false, &cancel).await.unwrap_err().code, "KEXT_BUNDLE_MISSING");
         assert!(std::fs::read_dir(tmp.0.join("kexts")).map(|rd| rd.count()).unwrap_or(0) == 0);
     }
@@ -1229,9 +1215,10 @@ mod tests {
             Item::File("Debug/TestKext-1.0.0-DEBUG.zip", b"not even a zip"),
             Item::File("Release/TestKext-1.0.0-RELEASE.zip", &inner_zip),
         ]);
+        let sha = leak(sha256_hex(&outer));
         let srv = serve(move |_, _| Reply::ok(&outer)).await;
         let dl = Downloader::new(tmp.0.join("cache")).unwrap();
-        let entry = test_entry(leak(format!("{}/Artifacts.zip", srv.base)), None, ArchiveKind::NestedZip);
+        let entry = test_entry(leak(format!("{}/Artifacts.zip", srv.base)), sha, ArchiveKind::NestedZip);
         let k = fetch_kext(&dl, &entry, &tmp.0.join("work"), false, &CancellationToken::new()).await.unwrap();
         assert!(k.bundles_dir.join("TestKext.kext/Contents/MacOS/TestKext").is_file());
     }
@@ -1242,10 +1229,11 @@ mod tests {
         let mut inner = kext_items("", "TestKext", "org.example.TestKext");
         inner.extend(kext_items("", "TestPlugin", "org.example.TestPlugin"));
         let outer = make_zip(&[Item::File("Release/TestKext-1.0.0-RELEASE.zip", &zip_of(&inner))]);
+        let sha = leak(sha256_hex(&outer));
         let srv = serve(move |_, n| if n == 0 { Reply::status(404) } else { Reply::ok(&outer) }).await;
         let mut dl = Downloader::new(tmp.0.join("cache")).unwrap();
         dl.retry.base_delay = std::time::Duration::from_millis(5);
-        let entry = test_entry(leak(format!("{}/Artifacts.zip", srv.base)), None, ArchiveKind::NestedZip);
+        let entry = test_entry(leak(format!("{}/Artifacts.zip", srv.base)), sha, ArchiveKind::NestedZip);
         let progress = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let p2 = progress.clone();
         let cb = move |done: u64, _: Option<u64>| p2.store(done, std::sync::atomic::Ordering::SeqCst);
@@ -1258,7 +1246,7 @@ mod tests {
 
         // Pinned archives fail on the first 404.
         let srv = serve(|_, _| Reply::status(404)).await;
-        let pinned = test_entry(leak(format!("{}/k.zip", srv.base)), Some(leak(sha256_hex(b"k"))), ArchiveKind::Zip);
+        let pinned = test_entry(leak(format!("{}/k.zip", srv.base)), leak(sha256_hex(b"k")), ArchiveKind::Zip);
         let err = fetch_kext(&dl, &pinned, &tmp.0.join("work"), false, &CancellationToken::new()).await.unwrap_err();
         assert_eq!(err.code, "HTTP_NOT_FOUND");
         assert_eq!(srv.hits.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -1282,7 +1270,7 @@ mod tests {
         .await;
         let mut dl = Downloader::new(tmp.0.join("cache")).unwrap();
         dl.github_api = srv.base.clone();
-        let mut entry = test_entry(leak(format!("{}/pinned.zip", srv.base)), Some(sha), ArchiveKind::Zip);
+        let mut entry = test_entry(leak(format!("{}/pinned.zip", srv.base)), sha, ArchiveKind::Zip);
         entry.repo = "example/TestKext";
         entry.latest_asset_regex = r"^TestKext-[0-9.]+-RELEASE\.zip$";
         let k = fetch_kext(&dl, &entry, &tmp.0.join("work"), true, &CancellationToken::new()).await.unwrap();
@@ -1320,12 +1308,45 @@ mod tests {
         let mut dl = Downloader::new(tmp.0.join("cache")).unwrap();
         dl.github_api = srv.base.clone();
         let mut entry =
-            test_entry(leak(format!("{}/old.zip", srv.base)), Some(leak(sha256_hex(b"old"))), ArchiveKind::Zip);
+            test_entry(leak(format!("{}/old.zip", srv.base)), leak(sha256_hex(b"old")), ArchiveKind::Zip);
         entry.repo = "example/TestKext";
         entry.latest_asset_regex = r"^TestKext-[0-9.]+-RELEASE\.zip$";
         let k = fetch_kext(&dl, &entry, &tmp.0.join("work"), true, &CancellationToken::new()).await.unwrap();
         assert_eq!(k.version, "2.0.0");
         assert!(srv.requests().iter().all(|r| r.path != "/debug.zip" && r.path != "/old.zip"));
+    }
+
+    #[tokio::test]
+    async fn incomplete_or_older_releases_keep_the_verified_pin() {
+        for (tag, digest) in [("v2.0.0", ""), ("v2.0.0", "sha256:bad"), ("v0.9.0", "valid")] {
+            let tmp = TempDir::new();
+            let mut items = kext_items("", "TestKext", "org.example.TestKext");
+            items.extend(kext_items("", "TestPlugin", "org.example.TestPlugin"));
+            let zip = zip_of(&items);
+            let sha = leak(sha256_hex(&zip));
+            let digest = if digest == "valid" { format!("sha256:{sha}") } else { digest.to_string() };
+            let srv = serve(move |req, _| {
+                if req.path.starts_with("/repos/") {
+                    let body = serde_json::json!({
+                        "tag_name": tag, "html_url": "", "assets": [{
+                            "name": "TestKext-RELEASE.zip", "browser_download_url": "https://example.invalid/new.zip",
+                            "size": zip.len(), "digest": digest
+                        }]
+                    });
+                    Reply::ok(body.to_string().as_bytes())
+                } else {
+                    Reply::ok(&zip)
+                }
+            }).await;
+            let mut dl = Downloader::new(tmp.0.join("cache")).unwrap();
+            dl.github_api = srv.base.clone();
+            let mut entry = test_entry(leak(format!("{}/pinned.zip", srv.base)), sha, ArchiveKind::Zip);
+            entry.repo = "example/TestKext";
+            entry.latest_asset_regex = r"^TestKext-RELEASE\.zip$";
+            assert!(latest_kext(&dl, &entry).await.unwrap().is_none(), "{tag}");
+            let installed = fetch_kext(&dl, &entry, &tmp.0.join("work"), true, &CancellationToken::new()).await.unwrap();
+            assert_eq!(installed.version, entry.pin.version);
+        }
     }
 
     #[test]
@@ -1383,8 +1404,7 @@ mod tests {
         assert!(bin.join("Resources/Image/Acidanthera/GoldenGate").is_dir());
     }
 
-    /// Downloads every pinned catalog archive (except the ChefKiss ones and
-    /// the unpinned nightly) and checks hash, extraction and bundle list.
+    /// Check the catalog downloads, bundle lists and installation paths.
     #[tokio::test]
     #[ignore]
     async fn network_catalog_pins_resolve() {
@@ -1393,7 +1413,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let mut failures = Vec::new();
         for entry in kext_catalog::all() {
-            if entry.pin.sha256.is_none() || entry.pin.url.contains("ChefKissInc") {
+            if entry.pin.url.contains("ChefKissInc") {
                 continue;
             }
             match fetch_kext(&dl, entry, &tmp.0.join("work"), false, &cancel).await {

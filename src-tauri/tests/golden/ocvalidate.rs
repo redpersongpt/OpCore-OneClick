@@ -21,7 +21,8 @@ pub fn downloader() -> Downloader {
 /// The pinned OpenCore release, extracted (from the cache when present).
 pub async fn opencore(dl: &Downloader) -> OpenCorePackage {
     let pin = kext_catalog::opencore_release();
-    if let (Some(zip), Some(sha)) = (std::env::var_os("OPENCORE_RELEASE_ZIP"), pin.sha256) {
+    if let Some(zip) = std::env::var_os("OPENCORE_RELEASE_ZIP") {
+        let sha = pin.sha256;
         if let Some(cached) = dl.cache_path(sha).filter(|p| !p.is_file()) {
             std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
             std::fs::copy(&zip, &cached).expect("copy OPENCORE_RELEASE_ZIP into the cache");
@@ -40,7 +41,7 @@ pub async fn opencore(dl: &Downloader) -> OpenCorePackage {
 
 /// AMD_Vanilla patches.plist for `pin` (verified, cached).
 pub async fn fetch(dl: &Downloader, pin: kext_catalog::Pin) -> Vec<u8> {
-    dl.fetch_bytes(pin.url, pin.sha256, &CancellationToken::new(), None)
+    dl.fetch_bytes(pin.url, Some(pin.sha256), &CancellationToken::new(), None)
         .await
         .unwrap_or_else(|e| panic!("{}: {e}", pin.url))
 }

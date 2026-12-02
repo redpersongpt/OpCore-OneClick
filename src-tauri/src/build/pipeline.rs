@@ -395,7 +395,7 @@ impl Job<'_> {
             }
             SsdtSource::Dortania { file } => {
                 let cached = kext_catalog::dortania_ssdt(file)
-                    .and_then(|pin| pin.sha256)
+                    .map(|pin| pin.sha256)
                     .is_some_and(|sha| self.env.downloader.is_cached(sha));
                 let bytes = artifacts::fetch_dortania_ssdt(self.env.downloader, file, self.env.cancel).await?;
                 Ok((bytes, if cached { ArtifactStatus::Cached } else { ArtifactStatus::Downloaded }))
@@ -415,7 +415,7 @@ impl Job<'_> {
         let bytes = self
             .env
             .downloader
-            .fetch_bytes(pin.url, pin.sha256, self.env.cancel, Some(&progress))
+            .fetch_bytes(pin.url, Some(pin.sha256), self.env.cancel, Some(&progress))
             .await
             .map_err(|e| while_doing(e, "Could not get the AMD kernel patches"))?;
         let (patches, notes) = amd::prepare(&bytes, cores, self.profile)?;

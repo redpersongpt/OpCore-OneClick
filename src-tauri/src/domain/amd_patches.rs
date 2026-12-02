@@ -22,7 +22,7 @@ use super::model::{hex_upper, BinaryPatch, MacOsVersion};
 pub const AMD_VANILLA: Pin = Pin {
     version: "eaf52ef2",
     url: "https://raw.githubusercontent.com/AMD-OSX/AMD_Vanilla/eaf52ef292abf4ebec899df6d48626569ba50cc6/patches.plist",
-    sha256: Some("4bc820109b3d020c3c547fa23c49e0098e4f4a2c625ed6184dd54e390e84e1ab"),
+    sha256: "4bc820109b3d020c3c547fa23c49e0098e4f4a2c625ed6184dd54e390e84e1ab",
 };
 
 /// laobamac/AMD_Vanilla master @ a174cca8 (2026-03-30): upstream master plus
@@ -32,7 +32,7 @@ pub const AMD_VANILLA: Pin = Pin {
 pub const AMD_VANILLA_TAHOE: Pin = Pin {
     version: "laobamac-a174cca8",
     url: "https://raw.githubusercontent.com/laobamac/AMD_Vanilla/a174cca80efe2377fde3b902666c70863ea66454/patches.plist",
-    sha256: Some("dc147342ba068f8221783b43ca5d233587167e4907ae523d83146e5451bf3298"),
+    sha256: "dc147342ba068f8221783b43ca5d233587167e4907ae523d83146e5451bf3298",
 };
 
 /// The patch set to download for `target`: the laobamac set for macOS 26
@@ -466,7 +466,7 @@ mod tests {
             assert_eq!(commit.len(), 40);
             assert!(commit.chars().all(|c| c.is_ascii_hexdigit()));
             assert!(pin.version.ends_with(&commit[..8]), "{}", pin.version);
-            let sha = pin.sha256.unwrap();
+            let sha = pin.sha256;
             assert_eq!(sha.len(), 64);
             assert!(sha
                 .chars()
@@ -565,7 +565,7 @@ mod tests {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        assert_eq!(Some(digest.as_str()), pin.sha256, "{}", pin.url);
+        assert_eq!(digest.as_str(), pin.sha256, "{}", pin.url);
         bytes.to_vec()
     }
 

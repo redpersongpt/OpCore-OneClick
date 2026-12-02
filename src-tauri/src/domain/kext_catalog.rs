@@ -33,7 +33,7 @@ pub struct Pin {
     pub version: &'static str,
     pub url: &'static str,
     /// Lowercase hex SHA-256 of the downloaded file. Every catalog pin has one.
-    pub sha256: Option<&'static str>,
+    pub sha256: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -121,13 +121,13 @@ const OPENCORE_VERSION: &str = "1.0.8";
 const OPENCORE_RELEASE: Pin = Pin {
     version: OPENCORE_VERSION,
     url: gh_release!("acidanthera/OpenCorePkg", "1.0.8", "OpenCore-1.0.8-RELEASE.zip"),
-    sha256: Some("2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b"),
+    sha256: "2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b",
 };
 
 const OPENCORE_DEBUG: Pin = Pin {
     version: OPENCORE_VERSION,
     url: gh_release!("acidanthera/OpenCorePkg", "1.0.8", "OpenCore-1.0.8-DEBUG.zip"),
-    sha256: Some("3f5f42b85703cf2c08e8dcd9245a52fb4326c9f4ef335c75b49f516cbbe131c6"),
+    sha256: "3f5f42b85703cf2c08e8dcd9245a52fb4326c9f4ef335c75b49f516cbbe131c6",
 };
 
 /// GitHub-generated archive of acidanthera/OcBinaryData at commit 32500d5
@@ -136,7 +136,7 @@ const OPENCORE_DEBUG: Pin = Pin {
 const OCBINARYDATA: Pin = Pin {
     version: "32500d5e3313f11cad00351ba1c6f9a4aa6cb0f7",
     url: "https://github.com/acidanthera/OcBinaryData/archive/32500d5e3313f11cad00351ba1c6f9a4aa6cb0f7.zip",
-    sha256: Some("1ced15b42352a3a6c1b76ca95951f337fa79899acfb4ed80f329191716623741"),
+    sha256: "1ced15b42352a3a6c1b76ca95951f337fa79899acfb4ed80f329191716623741",
 };
 
 /// "OpenCorePkg" repository used for latest-release lookups.
@@ -150,7 +150,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.7.2",
             url: gh_release!("acidanthera/Lilu", "1.7.2", "Lilu-1.7.2-RELEASE.zip"),
-            sha256: Some("53967d7dcfaab01023a33df2e969a89522f13d6654a6a56ac4711b62dabf3ab8"),
+            sha256: "53967d7dcfaab01023a33df2e969a89522f13d6654a6a56ac4711b62dabf3ab8",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^Lilu-[0-9][0-9.]*-RELEASE\.zip$",
@@ -163,7 +163,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.3.8",
             url: gh_release!("acidanthera/VirtualSMC", "1.3.8", "VirtualSMC-1.3.8-RELEASE.zip"),
-            sha256: Some("2e29a8aaf91b4eb0bcdf5913ed17e70f5cf76531122acd4132eff7813a54de8b"),
+            sha256: "2e29a8aaf91b4eb0bcdf5913ed17e70f5cf76531122acd4132eff7813a54de8b",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^VirtualSMC-[0-9][0-9.]*-RELEASE\.zip$",
@@ -183,7 +183,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.7.1",
             url: gh_release!("acidanthera/WhateverGreen", "1.7.1", "WhateverGreen-1.7.1-RELEASE.zip"),
-            sha256: Some("1bfdd2d40290ecce237606db121cbc01d7041179f03394bd59660a2ed52e5c95"),
+            sha256: "1bfdd2d40290ecce237606db121cbc01d7041179f03394bd59660a2ed52e5c95",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^WhateverGreen-[0-9][0-9.]*-RELEASE\.zip$",
@@ -196,7 +196,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.9.8",
             url: gh_release!("acidanthera/AppleALC", "1.9.8", "AppleALC-1.9.8-RELEASE.zip"),
-            sha256: Some("d4d36cd2da7863cf7cbfcb0892d45c08457f4f4ddd065a073dd010e46bd63bcb"),
+            sha256: "d4d36cd2da7863cf7cbfcb0892d45c08457f4f4ddd065a073dd010e46bd63bcb",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^AppleALC-[0-9][0-9.]*-RELEASE\.zip$",
@@ -209,7 +209,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "0.8.10",
             url: gh_release!("ChefKissInc/NootedRed", "v0.8.10", "NootedRed-0.8.10-RELEASE.zip"),
-            sha256: Some("28767001f2bbe12d648313e0e3b0c5adb1ac2c2d1f844e4212ee2f88d486da66"),
+            sha256: "28767001f2bbe12d648313e0e3b0c5adb1ac2c2d1f844e4212ee2f88d486da66",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^NootedRed-[0-9][0-9.]*-RELEASE\.zip$",
@@ -222,7 +222,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.0",
             url: "https://nightly.link/ChefKissInc/NootRX/workflows/main/master/Artifacts.zip",
-            sha256: Some("b02fc85eceb322eb924d59f38c96dd54b13ef92bdb2ae4cd0d278c809d95e417"),
+            sha256: "b02fc85eceb322eb924d59f38c96dd54b13ef92bdb2ae4cd0d278c809d95e417",
         },
         archive: ArchiveKind::NestedZip,
         latest_asset_regex: "",
@@ -235,7 +235,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.4.0",
             url: gh_release!("ChefKissInc/SMCRadeonSensors", "2.4.0", "SMCRadeonSensors-2.4.0-RELEASE.zip"),
-            sha256: Some("9a6fd44185b2f51f0c91981c28dd4372a53fef64164dd1e4790c42cf39a97da0"),
+            sha256: "9a6fd44185b2f51f0c91981c28dd4372a53fef64164dd1e4790c42cf39a97da0",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^SMCRadeonSensors-[0-9][0-9.]*-RELEASE\.zip$",
@@ -249,7 +249,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1.6",
             url: gh_release!("acidanthera/RestrictEvents", "1.1.6", "RestrictEvents-1.1.6-RELEASE.zip"),
-            sha256: Some("98170dfae195ddd28b5d95e3f040125a13ca783bcb9bd1e5b8c588e217b14ee6"),
+            sha256: "98170dfae195ddd28b5d95e3f040125a13ca783bcb9bd1e5b8c588e217b14ee6",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^RestrictEvents-[0-9][0-9.]*-RELEASE\.zip$",
@@ -262,7 +262,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.5",
             url: gh_release!("acidanthera/CryptexFixup", "1.0.5", "CryptexFixup-1.0.5-RELEASE.zip"),
-            sha256: Some("25041d94a0fe9a0261caf0ba89b36dfcb21682bf3c697a34bcaddc839576ab30"),
+            sha256: "25041d94a0fe9a0261caf0ba89b36dfcb21682bf3c697a34bcaddc839576ab30",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^CryptexFixup-[0-9][0-9.]*-RELEASE\.zip$",
@@ -275,7 +275,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "12.3.1",
             url: oclp_payload!("Misc/NoAVXFSCompressionTypeZlib-v12.3.1.zip"),
-            sha256: Some("c29dca40d15cd626a29bd461299d3a475b91d6c71b9eb3bbf916e4a3c5e97d0b"),
+            sha256: "c29dca40d15cd626a29bd461299d3a475b91d6c71b9eb3bbf916e4a3c5e97d0b",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -288,7 +288,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "12.6",
             url: oclp_payload!("Misc/NoAVXFSCompressionTypeZlib-AVXpel-v12.6.zip"),
-            sha256: Some("b5d6319d0a1f335684a92ecf23369bc3deb776be19e92b0a40860021409d20df"),
+            sha256: "b5d6319d0a1f335684a92ecf23369bc3deb776be19e92b0a40860021409d20df",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -301,7 +301,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.1",
             url: oclp_payload!("Misc/ASPP-Override-v1.0.1.zip"),
-            sha256: Some("25049d8ce3f9d1251be36781abac4e2cc993d7bcfaf7e202f49544a99e723d5c"),
+            sha256: "25049d8ce3f9d1251be36781abac4e2cc993d7bcfaf7e202f49544a99e723d5c",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -314,7 +314,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "0.95-Dortania",
             url: oclp_payload!("SSE/AAAMouSSE-v0.95-Dortania.zip"),
-            sha256: Some("73a7980813eea291d1f750ec288bc611cbcfff43fc560ec4fc96ce0c8467ded6"),
+            sha256: "73a7980813eea291d1f750ec288bc611cbcfff43fc560ec4fc96ce0c8467ded6",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -327,7 +327,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.0",
             url: oclp_payload!("SSE/telemetrap-v1.0.0.zip"),
-            sha256: Some("609c068866aeb1953c67e29c65ca7d2925dbda593e5fe791e18c5c2e3fa1028a"),
+            sha256: "609c068866aeb1953c67e29c65ca7d2925dbda593e5fe791e18c5c2e3fa1028a",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -340,7 +340,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.0",
             url: oclp_payload!("Misc/AppleIntelCPUPowerManagement-v1.0.0.zip"),
-            sha256: Some("8adeb0f3002387bb18d78c50100fa79f4939277b654e43d8f1178f0831e4f332"),
+            sha256: "8adeb0f3002387bb18d78c50100fa79f4939277b654e43d8f1178f0831e4f332",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -353,7 +353,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.0",
             url: oclp_payload!("Misc/AppleIntelCPUPowerManagementClient-v1.0.0.zip"),
-            sha256: Some("8d90f67dc7a94b61e80a0a3448248fa4246eb7271ecd049debfb3d90b6fdfd01"),
+            sha256: "8d90f67dc7a94b61e80a0a3448248fa4246eb7271ecd049debfb3d90b6fdfd01",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -366,7 +366,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1.8",
             url: gh_release!("acidanthera/FeatureUnlock", "1.1.8", "FeatureUnlock-1.1.8-RELEASE.zip"),
-            sha256: Some("b1b85c31fe48fc899ac838b013c9b64a842f6f33265200b5ace3ecec5caa045c"),
+            sha256: "b1b85c31fe48fc899ac838b013c9b64a842f6f33265200b5ace3ecec5caa045c",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^FeatureUnlock-[0-9][0-9.]*-RELEASE\.zip$",
@@ -379,7 +379,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1.3",
             url: gh_release!("acidanthera/NVMeFix", "1.1.3", "NVMeFix-1.1.3-RELEASE.zip"),
-            sha256: Some("e1d5657ab7ac31f69771708f7b80bf218ab9aa0b8e4c4fe6ff943983037e3dfb"),
+            sha256: "e1d5657ab7ac31f69771708f7b80bf218ab9aa0b8e4c4fe6ff943983037e3dfb",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^NVMeFix-[0-9][0-9.]*-RELEASE\.zip$",
@@ -392,7 +392,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.5.4",
             url: gh_release!("acidanthera/HibernationFixup", "1.5.4", "HibernationFixup-1.5.4-RELEASE.zip"),
-            sha256: Some("89f50c5118e664d981d36b8f2b61e02c91ee6f33a7dfb089be890a4231e3b8ae"),
+            sha256: "89f50c5118e664d981d36b8f2b61e02c91ee6f33a7dfb089be890a4231e3b8ae",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^HibernationFixup-[0-9][0-9.]*-RELEASE\.zip$",
@@ -405,7 +405,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.7",
             url: gh_release!("acidanthera/RTCMemoryFixup", "1.0.7", "RTCMemoryFixup-1.0.7-RELEASE.zip"),
-            sha256: Some("defcf370970ec8cdce59c607d9ec95b10f730012c3fce05076eae9dfb387e94a"),
+            sha256: "defcf370970ec8cdce59c607d9ec95b10f730012c3fce05076eae9dfb387e94a",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^RTCMemoryFixup-[0-9][0-9.]*-RELEASE\.zip$",
@@ -418,7 +418,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.3.0",
             url: gh_release!("acidanthera/CPUFriend", "1.3.0", "CPUFriend-1.3.0-RELEASE.zip"),
-            sha256: Some("37645d960f0b3c958cfd0a8a041160532267ec535c4979897123df89c7dbdcde"),
+            sha256: "37645d960f0b3c958cfd0a8a041160532267ec535c4979897123df89c7dbdcde",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^CPUFriend-[0-9][0-9.]*-RELEASE\.zip$",
@@ -431,7 +431,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.0.2",
             url: gh_release!("b00t0x/CpuTopologyRebuild", "2.0.2", "CpuTopologyRebuild-2.0.2-RELEASE.zip"),
-            sha256: Some("c25d07464d2c9adf120dbf13a50321ff1bdb273290a5e82235eef4740db7b911"),
+            sha256: "c25d07464d2c9adf120dbf13a50321ff1bdb273290a5e82235eef4740db7b911",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^CpuTopologyRebuild-[0-9][0-9.]*-RELEASE\.zip$",
@@ -444,7 +444,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "0.7.2f1",
             url: gh_release!("trulyspinach/SMCAMDProcessor", "0.7.2f1", "AMDRyzenCPUPowerManagement.kext.zip"),
-            sha256: Some("844cd318a3f137d46a10e204e1367dbc9593716120289f5261dc2d48110869b4"),
+            sha256: "844cd318a3f137d46a10e204e1367dbc9593716120289f5261dc2d48110869b4",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AMDRyzenCPUPowerManagement\.kext\.zip$",
@@ -457,7 +457,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "0.7.2f1",
             url: gh_release!("trulyspinach/SMCAMDProcessor", "0.7.2f1", "SMCAMDProcessor.kext.zip"),
-            sha256: Some("2b767df8e145c60bc581322749651026f4e85008b4e3deafe4e620e6eadbfcb5"),
+            sha256: "2b767df8e145c60bc581322749651026f4e85008b4e3deafe4e620e6eadbfcb5",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^SMCAMDProcessor\.kext\.zip$",
@@ -470,7 +470,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.2",
             url: "https://github.com/acidanthera/bugtracker/files/3703498/AppleMCEReporterDisabler.kext.zip",
-            sha256: Some("470417c4958dd6ecb982182140a6b76cf85f847c15f1b0f6f59617d5abcc5f76"),
+            sha256: "470417c4958dd6ecb982182140a6b76cf85f847c15f1b0f6f59617d5abcc5f76",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -483,7 +483,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1.2",
             url: gh_release!("acidanthera/CpuTscSync", "1.1.2", "CpuTscSync-1.1.2-RELEASE.zip"),
-            sha256: Some("bc289f780c52015ae788827b3db8e6c2ab9f512992b3a157a4a5c15df1eb4ed3"),
+            sha256: "bc289f780c52015ae788827b3db8e6c2ab9f512992b3a157a4a5c15df1eb4ed3",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^CpuTscSync-[0-9][0-9.]*-RELEASE\.zip$",
@@ -496,7 +496,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.5.0",
             url: gh_release!("ChefKissInc/ForgedInvariant", "v1.5.0", "ForgedInvariant-1.5.0-RELEASE.zip"),
-            sha256: Some("e684d3bf4c8a10e2b5e1d42ac5c9760e26ed2add8e40e319f3951ea8d41b04c7"),
+            sha256: "e684d3bf4c8a10e2b5e1d42ac5c9760e26ed2add8e40e319f3951ea8d41b04c7",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^ForgedInvariant-[0-9][0-9.]*-RELEASE\.zip$",
@@ -509,7 +509,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.0.0",
             url: gh_release!("naveenkrdy/AmdTscSync", "2.0.0", "AmdTscSync-2.0.0-RELEASE.zip"),
-            sha256: Some("aed2dffed57b2ea21e5e323a423652e00868d4831558113fd8551f536e3f3133"),
+            sha256: "aed2dffed57b2ea21e5e323a423652e00868d4831558113fd8551f536e3f3133",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^AmdTscSync-[0-9][0-9.]*-RELEASE\.zip$",
@@ -522,7 +522,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1",
             url: gh_release!("CloverHackyColor/VoodooTSCSync", "2.0", "VoodooTSCSync.kext.zip"),
-            sha256: Some("4e34a7247f96958b4260b0a6aadb8477ec14c83c78a824af9c424f613df9d455"),
+            sha256: "4e34a7247f96958b4260b0a6aadb8477ec14c83c78a824af9c424f613df9d455",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^VoodooTSCSync\.kext\.zip$",
@@ -535,7 +535,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1",
             url: dortania_extra!("TSCAdjustReset.kext.zip"),
-            sha256: Some("119b7a050d16f9c69442b66bafc7a1a87cab6caa73ad78e36d740082cc7f8b4e"),
+            sha256: "119b7a050d16f9c69442b66bafc7a1a87cab6caa73ad78e36d740082cc7f8b4e",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -548,7 +548,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.4.1",
             url: oclp_payload!("Acidanthera/AMFIPass-v1.4.1-RELEASE.zip"),
-            sha256: Some("07b266145906db41f4b13a7938fbb173ea28888cc1fa65f84417f8820adc961e"),
+            sha256: "07b266145906db41f4b13a7938fbb173ea28888cc1fa65f84417f8820adc961e",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -561,7 +561,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.1",
             url: gh_release!("Carnations-Botanica/iBridged", "1.0.1", "iBridged-1.0.1-RELEASE.zip"),
-            sha256: Some("9ad38681c1c59cfb8362bda82082dc257f2c8c3e1a37504021992174fd763e47"),
+            sha256: "9ad38681c1c59cfb8362bda82082dc257f2c8c3e1a37504021992174fd763e47",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^iBridged-[0-9][0-9.]*-RELEASE\.zip$",
@@ -574,7 +574,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.6",
             url: gh_release!("averycblack/ECEnabler", "1.0.6", "ECEnabler-1.0.6-RELEASE.zip"),
-            sha256: Some("e21149519856308c6c4c06e0917aef9e3423ff3e23b6ea77989099f4f2cf0f0a"),
+            sha256: "e21149519856308c6c4c06e0917aef9e3423ff3e23b6ea77989099f4f2cf0f0a",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^ECEnabler-[0-9][0-9.]*-RELEASE\.zip$",
@@ -587,7 +587,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.3",
             url: gh_release!("acidanthera/BrightnessKeys", "1.0.3", "BrightnessKeys-1.0.3-RELEASE.zip"),
-            sha256: Some("c9a80f6275e39c18886087a70ba0fe615ce45f83b7afa254b74335f7a92b8544"),
+            sha256: "c9a80f6275e39c18886087a70ba0fe615ce45f83b7afa254b74335f7a92b8544",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^BrightnessKeys-[0-9][0-9.]*-RELEASE\.zip$",
@@ -601,7 +601,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.8",
             url: gh_release!("acidanthera/IntelMausi", "1.0.8", "IntelMausi-1.0.8-RELEASE.zip"),
-            sha256: Some("cc02ea7e972ead536a51e5f6725e79f121026dbf36a766e97044ef2483fd29bc"),
+            sha256: "cc02ea7e972ead536a51e5f6725e79f121026dbf36a766e97044ef2483fd29bc",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^IntelMausi-[0-9][0-9.]*-RELEASE\.zip$",
@@ -614,7 +614,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "3.0.0",
             url: gh_release!("Mieze/IntelMausiEthernet", "v3.0.0", "IntelMausiEthernet-V3.0.0.zip"),
-            sha256: Some("f3ef361ad3e6697f975eb69002f9843144772e5b72361c799e2d9ef0cd4c1737"),
+            sha256: "f3ef361ad3e6697f975eb69002f9843144772e5b72361c799e2d9ef0cd4c1737",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^IntelMausiEthernet-V[0-9][0-9.]*\.zip$",
@@ -627,7 +627,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "5.11.4",
             url: gh_release!("donatengit/AppleIGB", "v5.11-mb", "AppleIGB.DEBUG.kext.zip"),
-            sha256: Some("8aa7a158e618c0047a45a6db5fb5e0ea7e1f2b7d1f7757e43df4a987cbf460f6"),
+            sha256: "8aa7a158e618c0047a45a6db5fb5e0ea7e1f2b7d1f7757e43df4a987cbf460f6",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -640,7 +640,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.3.0",
             url: gh_release!("khronokernel/SmallTree-I211-AT-patch", "1.3.0", "SmallTreeIntel82576.kext.zip"),
-            sha256: Some("5fcced4fcd1e9f1b95012aca7cfd117f4eae13b525b215e740c851fda262fa6d"),
+            sha256: "5fcced4fcd1e9f1b95012aca7cfd117f4eae13b525b215e740c851fda262fa6d",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^SmallTreeIntel82576\.kext\.zip$",
@@ -653,7 +653,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.2.5",
             url: gh_release!("khronokernel/SmallTree-I211-AT-patch", "1.2.5", "SmallTree-I211-AT-patch.kext.zip"),
-            sha256: Some("5ce752a230fb131286a20e3103ef0b0b9e50e05e0ed3fbea0172b67ef0cb84e0"),
+            sha256: "5ce752a230fb131286a20e3103ef0b0b9e50e05e0ed3fbea0172b67ef0cb84e0",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -666,7 +666,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.9",
             url: gh_release!("SongXiaoXi/AppleIGC", "v1.9", "AppleIGC.kext.zip"),
-            sha256: Some("3398c5cf609b26be9485445c4f10fe2ef2c43554db1c25f406d8bc955c399466"),
+            sha256: "3398c5cf609b26be9485445c4f10fe2ef2c43554db1c25f406d8bc955c399466",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AppleIGC\.kext\.zip$",
@@ -679,7 +679,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.1",
             url: dortania_extra!("AppleIntelI210Ethernet.kext.zip"),
-            sha256: Some("0bece103ca39c08239de090e0f969602ff260dc586661389be8aab70a1b0bee8"),
+            sha256: "0bece103ca39c08239de090e0f969602ff260dc586661389be8aab70a1b0bee8",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -692,7 +692,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1.6",
             url: gh_release!("Mieze/IntelLucy", "v.1.1.6", "IntelLucy-V1.1.6.zip"),
-            sha256: Some("c3ea7fdecc04be2f1f33124526a16b0247b783d4a15013b2d157b0c02cef5de2"),
+            sha256: "c3ea7fdecc04be2f1f33124526a16b0247b783d4a15013b2d157b0c02cef5de2",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^IntelLucy-V[0-9][0-9.]*\.zip$",
@@ -705,7 +705,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.4.0",
             url: gh_release!("Mieze/AtherosE2200Ethernet", "v2.4.0", "AtherosE2200Ethernet-V2.4.0.zip"),
-            sha256: Some("4702edfcda5cc1b9c7e2ec1278130bb02c5c5a42c77f39b525fa5ac1ca900bfb"),
+            sha256: "4702edfcda5cc1b9c7e2ec1278130bb02c5c5a42c77f39b525fa5ac1ca900bfb",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^AtherosE2200Ethernet-V[0-9][0-9.]*\.zip$",
@@ -718,7 +718,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "3.0.0",
             url: gh_release!("Mieze/RTL8111_driver_for_OS_X", "v3.0.0", "RealtekRTL8111-V3.0.0.zip"),
-            sha256: Some("a0f2e64ac3c76e2d416ff88f35a197ce229e74ea78e968631a736a43b4d8231c"),
+            sha256: "a0f2e64ac3c76e2d416ff88f35a197ce229e74ea78e968631a736a43b4d8231c",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^RealtekRTL8111-V[0-9][0-9.]*\.zip$",
@@ -731,7 +731,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.4.2",
             url: gh_release!("Mieze/RTL8111_driver_for_OS_X", "2.4.2", "RealtekRTL8111-V2.4.2.zip"),
-            sha256: Some("fa2a6a8435b4f7211fb503e30a2966017cf050c09e839a13e79c4a8a9cd2a8ba"),
+            sha256: "fa2a6a8435b4f7211fb503e30a2966017cf050c09e839a13e79c4a8a9cd2a8ba",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -744,7 +744,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.2.2",
             url: gh_release!("Mieze/RTL8111_driver_for_OS_X", "v2.2.2", "RealtekRTL8111-V2.2.2.zip"),
-            sha256: Some("23542dc0b6e0fae1f2b599de2ee90f2c082f55ad6b93531b05049ad8e231ecb1"),
+            sha256: "23542dc0b6e0fae1f2b599de2ee90f2c082f55ad6b93531b05049ad8e231ecb1",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -757,7 +757,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.2.3",
             url: gh_release!("Mieze/LucyRTL8125Ethernet", "v.1.2.3", "LucyRTL8125Ethernet-1.2.300.zip"),
-            sha256: Some("89ef03362baadba546418ade9614edc0469ae2483ea5380c0dcfb04941201521"),
+            sha256: "89ef03362baadba546418ade9614edc0469ae2483ea5380c0dcfb04941201521",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^LucyRTL8125Ethernet-[0-9][0-9.]*\.zip$",
@@ -770,7 +770,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1.1",
             url: gh_release!("Mieze/RTL812xLucy", "v1.1.1", "RTL812xLucy-V1.1.1.zip"),
-            sha256: Some("7a50f9b8c776405ea537bf1c42bc7e062446fba8442aa1cfa7f2a60a966b295e"),
+            sha256: "7a50f9b8c776405ea537bf1c42bc7e062446fba8442aa1cfa7f2a60a966b295e",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^RTL812xLucy-V[0-9][0-9.]*\.zip$",
@@ -783,7 +783,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.0.1",
             url: ocs_mirror!("RealtekRTL8100-v2.0.1.zip"),
-            sha256: Some("7fa6624e771ae08fd60db52338b2374226d983e43433c7ec4d8e48375f96aeb8"),
+            sha256: "7fa6624e771ae08fd60db52338b2374226d983e43433c7ec4d8e48375f96aeb8",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -797,7 +797,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "itlwm_v2.3.0_stable.kext.zip"),
-            sha256: Some("31ed2e5b4bca92645bfab0a397a1f50212c72a04ea15591c061fe74233e4f82b"),
+            sha256: "31ed2e5b4bca92645bfab0a397a1f50212c72a04ea15591c061fe74233e4f82b",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^itlwm_v[0-9][0-9.]*_stable\.kext\.zip$",
@@ -810,7 +810,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_HighSierra.kext.zip"),
-            sha256: Some("2d30b4ae53a99716f532af81f5a5d54ad5259e9f11933607bb8e6379289cafcd"),
+            sha256: "2d30b4ae53a99716f532af81f5a5d54ad5259e9f11933607bb8e6379289cafcd",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_HighSierra\.kext\.zip$",
@@ -823,7 +823,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_Mojave.kext.zip"),
-            sha256: Some("7abdcfce6052665173635bc895d51eebebc21093c32c7d0099725c7c60497634"),
+            sha256: "7abdcfce6052665173635bc895d51eebebc21093c32c7d0099725c7c60497634",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_Mojave\.kext\.zip$",
@@ -836,7 +836,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_Catalina.kext.zip"),
-            sha256: Some("68ce60fa7c1f625ba3d07e8ad1b36798e6fffe076f7d0cd021db39b09367d7fb"),
+            sha256: "68ce60fa7c1f625ba3d07e8ad1b36798e6fffe076f7d0cd021db39b09367d7fb",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_Catalina\.kext\.zip$",
@@ -849,7 +849,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_BigSur.kext.zip"),
-            sha256: Some("0d89fe4f515023a81cea16bbc3540d2ceb2d0dc312cc6f1050038e47fea31fdc"),
+            sha256: "0d89fe4f515023a81cea16bbc3540d2ceb2d0dc312cc6f1050038e47fea31fdc",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_BigSur\.kext\.zip$",
@@ -862,7 +862,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_Monterey.kext.zip"),
-            sha256: Some("da4a7468bb92fbe873513e0cd0d037d367f65051339d73b726d4c40b6167f923"),
+            sha256: "da4a7468bb92fbe873513e0cd0d037d367f65051339d73b726d4c40b6167f923",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_Monterey\.kext\.zip$",
@@ -875,7 +875,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_Ventura.kext.zip"),
-            sha256: Some("7ea19307ef9ae08991d911e6f1de59e682444e21dbcd6342b5e0a037f19c860e"),
+            sha256: "7ea19307ef9ae08991d911e6f1de59e682444e21dbcd6342b5e0a037f19c860e",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_Ventura\.kext\.zip$",
@@ -888,7 +888,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_Sonoma14.0.kext.zip"),
-            sha256: Some("d795fc5844e9126f4327c4be5ceae9297ebf8a0977377a28c4a24346643609bb"),
+            sha256: "d795fc5844e9126f4327c4be5ceae9297ebf8a0977377a28c4a24346643609bb",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_Sonoma14\.0\.kext\.zip$",
@@ -901,7 +901,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.0",
             url: gh_release!("OpenIntelWireless/itlwm", "v2.3.0", "AirportItlwm_v2.3.0_stable_Sonoma14.4.kext.zip"),
-            sha256: Some("7ef12a8037eb9bc795828c348f4fa0728b8ade57aa0984b037816ef91c2d5119"),
+            sha256: "7ef12a8037eb9bc795828c348f4fa0728b8ade57aa0984b037816ef91c2d5119",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_Sonoma14\.4\.kext\.zip$",
@@ -914,7 +914,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.2.1",
             url: gh_release!("acidanthera/AirportBrcmFixup", "2.2.1", "AirportBrcmFixup-2.2.1-RELEASE.zip"),
-            sha256: Some("2432c8a62445ad2cdadcc59b73928f01f8bf42bcd3f4386e49bc63a1c91db06f"),
+            sha256: "2432c8a62445ad2cdadcc59b73928f01f8bf42bcd3f4386e49bc63a1c91db06f",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^AirportBrcmFixup-[0-9][0-9.]*-RELEASE\.zip$",
@@ -927,7 +927,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.2.0",
             url: oclp_payload!("Wifi/IOSkywalkFamily-v1.2.0.zip"),
-            sha256: Some("1e12b7ef42f55b39ea54ada97b46331220668b2c48a28656e9875c5145fe2479"),
+            sha256: "1e12b7ef42f55b39ea54ada97b46331220668b2c48a28656e9875c5145fe2479",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -940,7 +940,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.0",
             url: oclp_payload!("Wifi/IO80211FamilyLegacy-v1.0.0.zip"),
-            sha256: Some("e681dcc76a2cd2cea4b0ad5f27a3c816055fde3cdccd890dd10a3e2c84e96d93"),
+            sha256: "e681dcc76a2cd2cea4b0ad5f27a3c816055fde3cdccd890dd10a3e2c84e96d93",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -953,7 +953,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.0",
             url: oclp_payload!("Wifi/AirPortBrcmNIC-Tahoe-v1.0.0.zip"),
-            sha256: Some("04edd7127ce096f5de9f8112af6d06744f27e5bc659e3d6516408755cb9af032"),
+            sha256: "04edd7127ce096f5de9f8112af6d06744f27e5bc659e3d6516408755cb9af032",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -970,7 +970,7 @@ static CATALOG: &[KextCatalogEntry] = &[
                 "v1.0.1",
                 "Feixiao_v1.0.1_FBFEB3FE-3540-398D-9A72-D54F7BAB548C.zip"
             ),
-            sha256: Some("3c18571aa0038487ba713574db0afccaf310763e0be46e9f9aafa00e2f36d982"),
+            sha256: "3c18571aa0038487ba713574db0afccaf310763e0be46e9f9aafa00e2f36d982",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^Feixiao_v[0-9][0-9.]*_[0-9A-Fa-f-]+\.zip$",
@@ -984,7 +984,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.7.2",
             url: gh_release!("acidanthera/BrcmPatchRAM", "2.7.2", "BrcmPatchRAM-2.7.2-RELEASE.zip"),
-            sha256: Some("e1c1c55347526d031a8ae2fdd1f52efa3019161e497fb38e1cfa809752f8af21"),
+            sha256: "e1c1c55347526d031a8ae2fdd1f52efa3019161e497fb38e1cfa809752f8af21",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^BrcmPatchRAM-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1008,7 +1008,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.5.1",
             url: gh_release!("lshbluesky/IntelBluetoothFirmware", "v2.5.1", "IntelBluetooth-2.5.1-RELEASE.zip"),
-            sha256: Some("0e58a31993657ee2227fd548dff6d0cdf38bc9e4cb1495816e148c8d6ab43e5c"),
+            sha256: "0e58a31993657ee2227fd548dff6d0cdf38bc9e4cb1495816e148c8d6ab43e5c",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^IntelBluetooth-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1021,7 +1021,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.4.0",
             url: gh_release!("OpenIntelWireless/IntelBluetoothFirmware", "v2.4.0", "IntelBluetooth-v2.4.0.zip"),
-            sha256: Some("78418daa11f620012fc53ba68cbd643c2642a45f2f96c594fd01aaf2bc68fe2b"),
+            sha256: "78418daa11f620012fc53ba68cbd643c2642a45f2f96c594fd01aaf2bc68fe2b",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: "",
@@ -1038,7 +1038,7 @@ static CATALOG: &[KextCatalogEntry] = &[
                 "v1.0.2",
                 "RealtekBluetoothFirmware_v1.0.2_5080405E-068B-3F14-92D7-0F48AB51C52B.zip"
             ),
-            sha256: Some("d9fc23d9c8d942720d93e687cfff863aee1198a821ca4f089c8d2eae9cab0c61"),
+            sha256: "d9fc23d9c8d942720d93e687cfff863aee1198a821ca4f089c8d2eae9cab0c61",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^RealtekBluetoothFirmware_v[0-9][0-9.]*_[0-9A-Fa-f-]+\.zip$",
@@ -1052,7 +1052,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.3.7",
             url: gh_release!("acidanthera/VoodooPS2", "2.3.7", "VoodooPS2Controller-2.3.7-RELEASE.zip"),
-            sha256: Some("d5483298736ba4b3b82c7203d9a46968c668fb7af732b8b22c2096deb0acf83f"),
+            sha256: "d5483298736ba4b3b82c7203d9a46968c668fb7af732b8b22c2096deb0acf83f",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^VoodooPS2Controller-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1065,7 +1065,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.9.1",
             url: gh_release!("VoodooI2C/VoodooI2C", "v2.9.1", "VoodooI2C-2.9.1-RELEASE.zip"),
-            sha256: Some("368e5eb60794583c340764813bd7e8244e94d3d3c06ea5b67034addd539487f4"),
+            sha256: "368e5eb60794583c340764813bd7e8244e94d3d3c06ea5b67034addd539487f4",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^VoodooI2C-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1085,7 +1085,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.4.3",
             url: gh_release!("VoodooSMBus/VoodooRMI", "1.4.3", "VoodooRMI-1.4.3-RELEASE.zip"),
-            sha256: Some("8c55d92b5cb23423e332d60f4d3d1e33efaf697c8afaa8441a7f305af3e367f9"),
+            sha256: "8c55d92b5cb23423e332d60f4d3d1e33efaf697c8afaa8441a7f305af3e367f9",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^VoodooRMI-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1098,7 +1098,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "2.2",
             url: gh_release!("VoodooSMBus/VoodooSMBus", "v2.2", "VoodooSMBus-v2.2.zip"),
-            sha256: Some("a65d68b112ef89e262cb713af1f821d7eaa5978d3ef1a47f9d4d2338cbc6aa8e"),
+            sha256: "a65d68b112ef89e262cb713af1f821d7eaa5978d3ef1a47f9d4d2338cbc6aa8e",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^VoodooSMBus-v[0-9][0-9.]*\.zip$",
@@ -1111,7 +1111,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.2",
             url: gh_release!("blankmac/AlpsHID", "v1.2", "AlpsHID1.2_release.zip"),
-            sha256: Some("79c3181532b69b7db4fc27f6a4a22732da3d99ab0a0d10080f81d0bb014521e2"),
+            sha256: "79c3181532b69b7db4fc27f6a4a22732da3d99ab0a0d10080f81d0bb014521e2",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^AlpsHID[0-9][0-9.]*_release\.zip$",
@@ -1124,7 +1124,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.1.6",
             url: gh_release!("acidanthera/VoodooInput", "1.1.6", "VoodooInput-1.1.6-RELEASE.zip"),
-            sha256: Some("c84a0ecf146dffc98cf661230e5085f045e333eed34456b7b55262d2e4de8b3b"),
+            sha256: "c84a0ecf146dffc98cf661230e5085f045e333eed34456b7b55262d2e4de8b3b",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^VoodooInput-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1138,7 +1138,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.2.0",
             url: gh_release!("USBToolBox/kext", "1.2.0", "USBToolBox-1.2.0-RELEASE.zip"),
-            sha256: Some("c315a3a5acfd496dd97d0d19b4fbd1d487103d2fd541c5651583d4c9cebcfe07"),
+            sha256: "c315a3a5acfd496dd97d0d19b4fbd1d487103d2fd541c5651583d4c9cebcfe07",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^USBToolBox-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1151,7 +1151,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "0.9.2",
             url: gh_release!("daliansky/OS-X-USB-Inject-All", "v0.8.1", "XHCI-unsupported.zip"),
-            sha256: Some("e4492975e24c60ec4ea107a207a2ec7199a1efca4b843b45967eb5157a0638e7"),
+            sha256: "e4492975e24c60ec4ea107a207a2ec7199a1efca4b843b45967eb5157a0638e7",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: r"^XHCI-unsupported(\.kext)?\.zip$",
@@ -1164,7 +1164,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.3.0b2",
             url: gh_release!("RattletraPM/GUX-RyzenXHCIFix", "v1.3.0b1-ryzenxhcifix", "GenericUSBXHCI.kext.zip"),
-            sha256: Some("2a97459605c13af889ad9e35d23ca520a0debd24e4fb1155b029753548d85b3d"),
+            sha256: "2a97459605c13af889ad9e35d23ca520a0debd24e4fb1155b029753548d85b3d",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -1177,7 +1177,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.2",
             url: dortania_extra!("XLNCUSBFix.kext.zip"),
-            sha256: Some("9c41be1ac76486347a88cb432d2666ff63b38a3568ba7c5bb163e11659c88125"),
+            sha256: "9c41be1ac76486347a88cb432d2666ff63b38a3568ba7c5bb163e11659c88125",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -1191,7 +1191,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "341.0.2",
             url: dortania_extra!("CtlnaAHCIPort.kext.zip"),
-            sha256: Some("d55d6372f459488d56a39bef178421f2fda84a169034227faec31b36f61d9a39"),
+            sha256: "d55d6372f459488d56a39bef178421f2fda84a169034227faec31b36f61d9a39",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -1204,7 +1204,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "0.9.2",
             url: legacy_kexts!("Injectors/Zip/SATA-unsupported.kext.zip"),
-            sha256: Some("319bba55113888fe58b57cc6bcb1fda506929a370996d7e067fc5578e9c61b84"),
+            sha256: "319bba55113888fe58b57cc6bcb1fda506929a370996d7e067fc5578e9c61b84",
         },
         archive: ArchiveKind::KextZip,
         latest_asset_regex: "",
@@ -1217,7 +1217,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "0.1.2",
             url: gh_release!("acidanthera/EmeraldSDHC", "0.1.2", "EmeraldSDHC-0.1.2-RELEASE.zip"),
-            sha256: Some("64cd5946e65258e92095aef6abd426ef064faef2d0560e0bf2a8fd3b72653973"),
+            sha256: "64cd5946e65258e92095aef6abd426ef064faef2d0560e0bf2a8fd3b72653973",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^EmeraldSDHC-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1230,7 +1230,7 @@ static CATALOG: &[KextCatalogEntry] = &[
         pin: Pin {
             version: "1.0.0",
             url: gh_release!("acidanthera/MacHyperVSupport", "1.0.0", "MacHyperVSupport-1.0.0-RELEASE.zip"),
-            sha256: Some("490ebb1f8822b99d7efc175c0ce0e7a035a844093319927216570106f45bc0cf"),
+            sha256: "490ebb1f8822b99d7efc175c0ce0e7a035a844093319927216570106f45bc0cf",
         },
         archive: ArchiveKind::Zip,
         latest_asset_regex: r"^MacHyperVSupport-[0-9][0-9.]*-RELEASE\.zip$",
@@ -1394,7 +1394,7 @@ pub fn dortania_ssdt(file_name: &str) -> Option<Pin> {
     DORTANIA_SSDTS.iter().find(|(name, _, _)| name.eq_ignore_ascii_case(file_name)).map(|&(_, url, sha256)| Pin {
         version: &DORTANIA_ACPI_COMMIT[..7],
         url,
-        sha256: Some(sha256),
+        sha256,
     })
 }
 
@@ -1434,7 +1434,7 @@ mod tests {
         for e in all() {
             assert!(e.pin.url.starts_with("https://"), "{}: url must be https", e.id);
             assert!(!e.pin.version.is_empty(), "{}: empty version", e.id);
-            assert!(e.pin.sha256.is_some_and(is_sha256), "{}: missing or invalid hash", e.id);
+            assert!(is_sha256(e.pin.sha256), "{}: missing or invalid hash", e.id);
             assert!(!e.bundles.is_empty(), "{}: no bundles", e.id);
             for b in e.bundles {
                 assert!(
@@ -1451,7 +1451,7 @@ mod tests {
             }
         }
         for pin in [opencore_release(), opencore_debug(), ocbinarydata()] {
-            assert!(pin.sha256.is_some_and(is_sha256));
+            assert!(is_sha256(pin.sha256));
         }
     }
 
@@ -1553,6 +1553,6 @@ mod tests {
             );
         }
         assert!(entry("SATA-unsupported").is_some_and(|e| e.provides("SATA-unsupported.kext")));
-        assert!(entry("NootRX").is_some_and(|e| e.pin.sha256.is_some() && e.archive == ArchiveKind::NestedZip));
+        assert!(entry("NootRX").is_some_and(|e| e.archive == ArchiveKind::NestedZip));
     }
 }

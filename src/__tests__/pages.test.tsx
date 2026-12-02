@@ -345,7 +345,7 @@ describe('Settings', () => {
     renderEn(<Settings />);
     const toggle = await screen.findByRole('switch', { name: /Use latest releases/ });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/checked against the SHA-256 checksum recorded in the app/)).toBeInTheDocument();
+    expect(screen.getByText(/each download uses the SHA-256 recorded in this version/)).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(useBuild.getState().draft.useLatestReleases).toBe(true);
     expect(window.localStorage.getItem('oneclick.useLatestReleases')).toBe('true');

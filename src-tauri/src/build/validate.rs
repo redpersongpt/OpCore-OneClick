@@ -98,7 +98,7 @@ pub async fn locate_ocvalidate(build_dir: Option<&Path>, dl: &Downloader, work_d
     // ocvalidate is identical in the RELEASE and DEBUG packages.
     for flavour in [debug, !debug] {
         let pin = if flavour { kext_catalog::opencore_debug() } else { kext_catalog::opencore_release() };
-        if !pin.sha256.is_some_and(|sha| dl.is_cached(sha)) {
+        if !dl.is_cached(pin.sha256) {
             continue;
         }
         match artifacts::fetch_opencore(dl, work_dir, flavour, false, &CancellationToken::new()).await {

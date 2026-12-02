@@ -607,7 +607,7 @@ fn check_native_identities(macserial: &Path) -> Vec<String> {
 
 async fn amd_set(pin: Pin, pat: PatPatch) -> Vec<BinaryPatch> {
     let plist = download(pin.url).await;
-    assert_eq!(Some(sha256_hex(&plist).as_str()), pin.sha256, "{}", pin.url);
+    assert_eq!(sha256_hex(&plist).as_str(), pin.sha256, "{}", pin.url);
     let mut patches = amd_vanilla_patches(&plist, 8).unwrap();
     select_pat_patch(&mut patches, pat);
     patches

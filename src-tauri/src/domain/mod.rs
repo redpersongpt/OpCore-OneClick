@@ -14,6 +14,7 @@ pub mod kext_catalog;
 pub mod macos_db;
 pub mod smbios_db;
 pub mod usb_map;
+pub mod version;
 
 // Interpretation and planning
 pub mod bios;
