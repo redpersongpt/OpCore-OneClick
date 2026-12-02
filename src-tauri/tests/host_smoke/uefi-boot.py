@@ -104,7 +104,11 @@ def boot(root, scratch, recovery):
                     command(stream, "qmp_capabilities")
                     entry = await_screen(stream, evidence, "picker", shell_entry)
                     if recovery:
-                        entry_pattern = re.compile(r"\b[1-9]\s*[).:].*(?:base system|recovery|\bdmg\b)", re.IGNORECASE)
+                        # At VGA resolution Tesseract reads the VGA font's "m" as "i" on some runs.
+                        entry_pattern = re.compile(
+                            r"\b[1-9]\s*[).:]\s+(?:macOS (?:Base System|Recovery)|OPENCORE\s+\(external\)\s+\(d[mi]g\))",
+                            re.IGNORECASE,
+                        )
                         await_screen(stream, evidence, "recovery-picker", entry_pattern.search)
                         print("OpenCore discovered Apple Recovery on the written USB image")
                     command(stream, "send-key", keys=[{"type": "qcode", "data": entry}])
