@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundlePackageType</key><string>KEXT</string>
+    <key>CFBundleIdentifier</key><string>com.dhinakg.USBToolBox.map</string>
+    <key>CFBundleVersion</key><string>1.1</string>
+    <key>CFBundleName</key><string>UTBMap</string>
+    <key>OSBundleRequired</key><string>Root</string>
+    <key>OSBundleLibraries</key>
+    <dict><key>com.dhinakg.USBToolBox.kext</key><string>1.0.0</string></dict>
+    <key>IOKitPersonalities</key>
+    <dict>
+        <key>XHC</key>
+        <dict>
+            <key>CFBundleIdentifier</key><string>com.dhinakg.USBToolBox.kext</string>
+            <key>IOClass</key><string>USBToolBox</string>
+            <key>IOMatchCategory</key><string>USBToolBox</string>
+            <key>IOProviderClass</key><string>IOPCIDevice</string>
+            <key>IONameMatch</key><string>XHC</string>
+            <key>IOProviderMergeProperties</key>
+            <dict>
+                <key>port-count</key><data>EQAAAA==</data>
+                <key>ports</key>
+                <dict>
+                    <key>HS01</key>
+                    <dict>
+                        <key>port</key><data>AQAAAA==</data>
+                        <key>UsbConnector</key><integer>255</integer>
+                    </dict>
+                    <key>SS01</key>
+                    <dict>
+                        <key>port</key><data>EQAAAA==</data>
+                        <key>UsbConnector</key><integer>3</integer>
+                    </dict>
+                </dict>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

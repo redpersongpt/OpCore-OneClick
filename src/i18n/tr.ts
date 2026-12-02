@@ -373,6 +373,11 @@ export const tr: Record<MessageKey, string> = {
   // Build
   'build.title': 'EFI derle',
   'build.subtitle': 'Seçenekleri belirleyin ve hiçbir şey indirilmeden önce {version} planını önizleyin.',
+  'build.usbMap': 'USB port haritası',
+  'build.usbMapHint': 'Bu bilgisayara ait UTBMap.kext paketini veya onu içeren klasörü seçin. Harita EFI’de UTBDefault’un yerini alır.',
+  'build.importMap': 'Harita seç',
+  'build.mapPorts': '{controllers} denetleyicide {ports} port',
+  'build.mapFailed': 'USB port haritası içe aktarılamadı',
   'build.options': 'Seçenekler',
   'build.target': 'macOS sürümü',
   'build.smbios': 'SMBIOS modeli',

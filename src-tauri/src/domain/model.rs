@@ -646,6 +646,9 @@ pub struct BuildOptions {
     /// default so SIP stays fully enabled unless the user asks for it.
     #[serde(default)]
     pub prepare_audio_patch: bool,
+    // Contents of the selected PC's codeless UTBMap.kext.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usb_port_map: Option<String>,
 }
 
 impl Default for BuildOptions {
@@ -663,6 +666,7 @@ impl Default for BuildOptions {
             disable_unsupported_gpus: true,
             picker_timeout: None,
             prepare_audio_patch: false,
+            usb_port_map: None,
         }
     }
 }

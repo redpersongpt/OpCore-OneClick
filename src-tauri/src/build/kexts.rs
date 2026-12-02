@@ -70,6 +70,27 @@ impl KextStage {
         group_by_catalog(&self.selections)
     }
 
+    pub fn install_usb_map(&mut self, group: &KextGroup, xml: &str, kexts_dir: &Path) -> Result<(), AppError> {
+        use crate::domain::usb_map;
+        let [index] = group.members.as_slice() else {
+            return Err(AppError::new("USB_MAP_INVALID", "Expected one USB port map."));
+        };
+        let selection = &self.selections[*index];
+        if selection.bundle != usb_map::BUNDLE {
+            return Err(AppError::new("USB_MAP_INVALID", "Unexpected USB port map bundle name."));
+        }
+        let map = usb_map::inspect(xml.as_bytes())?;
+        let contents = kexts_dir.join(usb_map::BUNDLE).join("Contents");
+        std::fs::create_dir_all(&contents)?;
+        std::fs::write(contents.join("Info.plist"), map.plist)?;
+        self.results[*index] = Some(KextResult {
+            name: selection.bundle.clone(), catalog_id: selection.catalog_id.clone(),
+            status: ArtifactStatus::Generated, enabled: selection.enabled,
+            reason: selection.reason.clone(), version: None, error: None,
+        });
+        Ok(())
+    }
+
     /// The archive of `group` could not be obtained.
     pub fn archive_failed(&mut self, group: &KextGroup, err: AppError) -> Result<(), AppError> {
         if err.code == "TASK_CANCELLED" {

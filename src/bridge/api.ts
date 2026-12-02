@@ -19,6 +19,7 @@ import type {
   ScanResult,
   TaskUpdate,
   UpdateInfo,
+  UsbMapInfo,
   ValidationResult,
 } from './types';
 
@@ -50,6 +51,7 @@ export const api = {
   // Compatibility, planning, EFI
   checkCompatibility: (profile: HardwareProfile, target: MacOsVersion | null) =>
     call<CompatibilityReport>('check_compatibility', { profile, target }),
+  importUsbMap: (path: string) => call<UsbMapInfo>('import_usb_map', { path }),
   planBuild: (profile: HardwareProfile, options: BuildOptions) =>
     call<BuildPlan>('plan_build', { profile, options }),
   getBiosSettings: (profile: HardwareProfile, target: MacOsVersion) =>

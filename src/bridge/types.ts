@@ -9,7 +9,7 @@ export type { ArtifactStatus } from './generated/ArtifactStatus';
 export type { AudioDevice } from './generated/AudioDevice';
 export type { BinaryPatch } from './generated/BinaryPatch';
 export type { BiosSetting } from './generated/BiosSetting';
-export type { BuildOptions } from './generated/BuildOptions';
+export type { BuildOptions, UsbMapInfo } from './generated/BuildOptions';
 export type { BuildPlan } from './generated/BuildPlan';
 export type { BuildResult } from './generated/BuildResult';
 export type { Catalog } from './generated/Catalog';

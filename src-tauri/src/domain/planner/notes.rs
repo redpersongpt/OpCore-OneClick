@@ -403,6 +403,7 @@ fn post_install_steps(ctx: &PlanContext, display: &DisplayPlan, plan: &BuildPlan
     }
 
     if has_kext(plan, "USBToolBox")
+        && ctx.options.usb_port_map.is_none()
         && !existing.iter().any(|n| {
             n.component.eq_ignore_ascii_case("usb") && n.title.to_ascii_lowercase().contains("map")
         })

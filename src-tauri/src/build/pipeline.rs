@@ -273,6 +273,15 @@ impl Job<'_> {
             self.cancel().check()?;
             let id = group.catalog_id.clone();
             self.reporter.item(Phase::Kexts, index, count, &id, format!("Getting {id}"));
+            if id == crate::domain::usb_map::ID {
+                let xml = self.options.usb_port_map.clone().ok_or_else(|| AppError::new("USB_MAP_MISSING", "The selected USB port map is missing."))?;
+                let dir = kexts_dir.clone();
+                stage = blocking(move || {
+                    stage.install_usb_map(&group, &xml, &dir)?;
+                    Ok(stage)
+                }).await?;
+                continue;
+            }
             let fetched = match kext_catalog::entry(&id) {
                 None => Err(AppError::new("KEXT_UNKNOWN", format!("{id} is not in the kext catalog"))),
                 Some(entry) => {

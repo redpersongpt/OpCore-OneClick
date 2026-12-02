@@ -9,6 +9,7 @@ export interface GuideStep {
 }
 
 export interface GuideContext {
+  hasUsbMap?: boolean;
   needsRootPatch: boolean;
   tahoe: boolean;
   intelWifi: boolean;
@@ -213,6 +214,7 @@ export const POST_INSTALL: Localized<GuideStep[]> = { en: EN, tr: TR };
 /** Guide steps that apply to this build. */
 export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideStep[] {
   return steps.filter((s) => {
+    if (s.id === 'usb-map') return !ctx.hasUsbMap;
     if (s.id === 'root-patch') return ctx.needsRootPatch;
     if (s.id === 'tahoe-audio') return ctx.tahoe && ctx.analogAudio;
     if (s.id === 'intel-wifi') return ctx.intelWifi;

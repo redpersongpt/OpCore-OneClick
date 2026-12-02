@@ -30,6 +30,7 @@ export function invalidate(scope: InvalidationScope, from?: Step): void {
   const wizard = useWizard.getState();
   switch (scope) {
     case 'source':
+      useBuild.getState().setDraft({ usbMap: null });
       wizard.invalidateFrom(from ?? 'hardware');
       useCompat.getState().clear();
       useFirmware.getState().clearSettings();

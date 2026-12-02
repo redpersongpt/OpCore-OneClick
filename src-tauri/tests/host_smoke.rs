@@ -198,9 +198,11 @@ async fn network_efi_build_and_ocvalidate() {
         ("penryn-mojave", &penryn, MacOsVersion::Mojave),
         ("maxwell-sequoia", &maxwell, MacOsVersion::Sequoia),
         ("latitude-ventura", &latitude, MacOsVersion::Ventura),
+        ("latitude-ventura-mapped", &latitude, MacOsVersion::Ventura),
         ("optimus-ventura", &optimus, MacOsVersion::Ventura),
     ] {
         let options = BuildOptions {
+            usb_port_map: (name == "latitude-ventura-mapped").then(|| include_str!("fixtures/usb-port-map.plist").to_string()),
             target,
             ..BuildOptions::default()
         };
@@ -225,6 +227,20 @@ async fn network_efi_build_and_ocvalidate() {
                     .join("Contents/Info.plist");
                 assert!(info.is_file(), "{bundle} missing from the Latitude EFI");
             }
+        }
+        if name == "latitude-ventura-mapped" {
+            let kexts = Path::new(&result.efi_path).join("EFI/OC/Kexts");
+            assert!(!kexts.join("UTBDefault.kext").exists());
+            let xml = std::fs::read(kexts.join("UTBMap.kext/Contents/Info.plist")).unwrap();
+            assert_eq!(app_lib::domain::usb_map::inspect(&xml).unwrap().ports, 2);
+            let config = plist::Value::from_file(&result.config_plist_path).unwrap();
+            let kernel = config.as_dictionary().unwrap()["Kernel"].as_dictionary().unwrap();
+            let entries = kernel["Add"].as_array().unwrap();
+            let enabled: Vec<_> = entries.iter().map(|v| v.as_dictionary().unwrap())
+                .filter(|e| e["Enabled"].as_boolean() == Some(true)).collect();
+            let position = |bundle| enabled.iter().position(|e| e["BundlePath"].as_string() == Some(bundle)).unwrap();
+            assert!(position("USBToolBox.kext") < position("UTBMap.kext"));
+            assert_eq!(enabled[position("UTBMap.kext")]["ExecutablePath"].as_string(), Some(""));
         }
         eprintln!("EFI build passed ({name}): {}", result.efi_path);
     }

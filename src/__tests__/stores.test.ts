@@ -181,6 +181,17 @@ describe('stores', () => {
       expect(useWizard.getState().completed).toEqual(['welcome', 'scan', 'hardware', 'compatibility', 'bios']);
     });
 
+    it('keeps the port map across target changes and clears it for the next PC', () => {
+      completeThroughReview();
+      const usbMap = { plist: '<plist/>', controllers: 1, ports: 8 };
+      setOptions({ usbMap });
+      expect(useBuild.getState().result).toBeNull();
+      selectTarget('14', 'build');
+      expect(toBuildOptions(useBuild.getState().draft, '14', null).usbPortMap).toBe(usbMap.plist);
+      applyProfile(profile(), null);
+      expect(toBuildOptions(useBuild.getState().draft, '14', null).usbPortMap).toBeUndefined();
+    });
+
     it('toggling identity reuse keeps the current EFI', () => {
       completeThroughReview();
       setOptions({ keepIdentity: false });

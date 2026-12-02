@@ -359,7 +359,8 @@ fn booter(ctx: &PlanContext, profile: BooterProfile, plan: &mut BuildPlan) {
 /// an install-time aid until a USB map exists (research-opencore-macos §1.2,
 /// §3.5; critic-gaps §3).
 pub fn xhci_port_limit(ctx: &PlanContext) -> bool {
-    !ctx.is_vm && (ctx.target <= MacOsVersion::Catalina || ctx.target == MacOsVersion::Tahoe)
+    !ctx.is_vm && ctx.options.usb_port_map.is_none()
+        && (ctx.target <= MacOsVersion::Catalina || ctx.target == MacOsVersion::Tahoe)
 }
 
 fn kernel(ctx: &PlanContext, plan: &mut BuildPlan) {

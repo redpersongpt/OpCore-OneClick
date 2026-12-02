@@ -57,6 +57,7 @@ pub fn run() {
             commands::hardware::import_profile,
             // EFI
             commands::efi::check_compatibility,
+            commands::efi::import_usb_map,
             commands::efi::plan_build,
             commands::efi::get_bios_settings,
             commands::efi::build_efi,

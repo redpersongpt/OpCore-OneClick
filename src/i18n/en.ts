@@ -371,6 +371,11 @@ export const en = {
   // Build
   'build.title': 'Build EFI',
   'build.subtitle': 'Choose the options and preview the plan for {version} before anything is downloaded.',
+  'build.usbMap': 'USB port map',
+  'build.usbMapHint': 'Select UTBMap.kext from this PC or the folder containing it. The map replaces UTBDefault in the EFI.',
+  'build.importMap': 'Choose map',
+  'build.mapPorts': '{ports} ports across {controllers} controllers',
+  'build.mapFailed': 'Could not import the USB port map',
   'build.options': 'Options',
   'build.target': 'macOS version',
   'build.smbios': 'SMBIOS model',

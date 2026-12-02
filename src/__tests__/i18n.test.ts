@@ -130,9 +130,10 @@ describe('i18n dictionaries', () => {
   });
 
   it('post-install guide shows only the steps that apply', () => {
-    const base = { needsRootPatch: false, tahoe: false, intelWifi: false, analogAudio: true };
+    const base = { hasUsbMap: false, needsRootPatch: false, tahoe: false, intelWifi: false, analogAudio: true };
     const ids = (ctx: typeof base) => guideFor(POST_INSTALL.en, ctx).map((s) => s.id);
     expect(ids(base)).toEqual(['boot', 'copy-efi', 'usb-map', 'iservices', 'backup']);
+    expect(ids({ ...base, hasUsbMap: true })).not.toContain('usb-map');
     expect(ids({ ...base, tahoe: true })).toContain('tahoe-audio');
     expect(ids({ ...base, tahoe: true, analogAudio: false })).not.toContain('tahoe-audio');
     expect(ids({ ...base, needsRootPatch: true, intelWifi: true })).toEqual(expect.arrayContaining(['root-patch', 'intel-wifi']));

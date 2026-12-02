@@ -13,6 +13,7 @@ pub mod gpu_db;
 pub mod kext_catalog;
 pub mod macos_db;
 pub mod smbios_db;
+pub mod usb_map;
 
 // Interpretation and planning
 pub mod bios;

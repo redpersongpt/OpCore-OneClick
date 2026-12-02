@@ -645,6 +645,12 @@ pub fn validate(profile: &HardwareProfile, options: &BuildOptions) -> Result<(),
         ));
     }
     let is_vm = profile.vm.is_some();
+    if let Some(xml) = &options.usb_port_map {
+        if is_vm {
+            return Err(AppError::new("USB_MAP_VM", "A physical PC's USB port map cannot be applied to a virtual machine.").recoverable());
+        }
+        super::usb_map::inspect(xml.as_bytes())?;
+    }
     let info = cpu_db::platform_info(platform);
     // A guest sees whatever CPU model the hypervisor exposes; only a known,
     // supported model is checked against its limits (the compatibility

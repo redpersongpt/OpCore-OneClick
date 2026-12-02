@@ -1,4 +1,5 @@
 import type { CompatibilityReport, IntelWifiStrategy, MacOsVersion, PickerStyle, PlatformIdentity, SmbiosPlan } from '../../bridge/types';
+import { UsbMapPicker } from './UsbMapPicker';
 import { useT } from '../../i18n';
 import { sortedVersions } from '../../lib/compat';
 import { parseCount } from '../../lib/format';
@@ -22,6 +23,7 @@ export function BuildOptionsForm({
   identityReusable,
   plannedModel,
   showIntelWifi,
+  showUsbMap,
   disabled,
 }: {
   draft: OptionsDraft;
@@ -35,6 +37,7 @@ export function BuildOptionsForm({
   identityReusable: boolean;
   plannedModel: string | null;
   showIntelWifi: boolean;
+  showUsbMap: boolean;
   disabled: boolean;
 }) {
   const t = useT();
@@ -183,6 +186,10 @@ export function BuildOptionsForm({
             }
             disabled={disabled}
           />
+        )}
+        {(showUsbMap || draft.usbMap) && (
+          <UsbMapPicker map={draft.usbMap} disabled={disabled} canImport={showUsbMap}
+            onChange={(usbMap) => onChange({ usbMap })} />
         )}
       </div>
     </div>

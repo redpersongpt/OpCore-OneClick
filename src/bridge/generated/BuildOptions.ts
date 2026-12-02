@@ -42,4 +42,6 @@ pickerTimeout: number | null,
  * (AppleHDA root patch or VoodooHDA), which partly disables SIP. Off by
  * default so SIP stays fully enabled unless the user asks for it.
  */
-prepareAudioPatch: boolean, };
+prepareAudioPatch: boolean, usbPortMap?: string | null, };
+
+export type UsbMapInfo = { plist: string, controllers: number, ports: number, };

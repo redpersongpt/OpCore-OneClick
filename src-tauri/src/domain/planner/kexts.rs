@@ -2009,24 +2009,24 @@ fn usb(ctx: &PlanContext, plan: &mut BuildPlan) {
     if ctx.is_vm {
         return;
     }
-    // research-kexts §3.10: install with USBToolBox + UTBDefault, map later.
     push(plan, kext("USBToolBox", "USBToolBox.kext", "USB port mapping driver (USBToolBox)."));
-    push(
-        plan,
-        kext(
-            "USBToolBox",
-            "UTBDefault.kext",
-            "Enables every USB port until a USB map is made; replace it with UTBMap.kext.",
-        ),
-    );
-    post_install(
-        plan,
-        "usb",
-        "Map the USB ports",
-        "Run the USBToolBox tool (Windows recommended), keep at most 15 ports per controller, build UTBMap.kext, \
-         put it in EFI/OC/Kexts and replace UTBDefault.kext with it in config.plist. Without a map some ports may \
-         be missing and sleep can misbehave.",
-    );
+    if ctx.options.usb_port_map.is_some() {
+        // This codeless bundle comes from the build options.
+        plan.kexts.push(kext(
+            crate::domain::usb_map::ID,
+            crate::domain::usb_map::BUNDLE,
+            "USB port map imported for this PC.",
+        ));
+    } else {
+        push(plan, kext("USBToolBox", "UTBDefault.kext", "Enables every USB port until a USB map is made; replace it with UTBMap.kext."));
+        post_install(
+            plan,
+            "usb",
+            "Map the USB ports",
+            "Run the USBToolBox tool (Windows recommended), keep at most 15 ports per controller and rebuild with \
+             UTBMap.kext in the build options. Without a map some ports may be missing and sleep can misbehave.",
+        );
+    }
     if let Some(chipset) = chipset(ctx) {
         if chipset.needs_xhci_unsupported_on(ctx.target, Some(&ctx.profile.motherboard_vendor)) {
             push(

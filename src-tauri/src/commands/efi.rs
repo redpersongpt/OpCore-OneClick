@@ -48,6 +48,11 @@ pub async fn check_compatibility(
     blocking(move || Ok(compatibility::assess(&profile, target))).await
 }
 
+#[tauri::command]
+pub async fn import_usb_map(path: String) -> Result<crate::domain::usb_map::UsbMapInfo, AppError> {
+    blocking(move || crate::domain::usb_map::read(Path::new(&path))).await
+}
+
 /// Preview the plan (SMBIOS, kexts, SSDTs, quirks, boot-args) without downloading anything.
 #[tauri::command]
 pub async fn plan_build(profile: HardwareProfile, options: BuildOptions) -> Result<BuildPlan, AppError> {

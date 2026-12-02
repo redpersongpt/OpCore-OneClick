@@ -3,6 +3,7 @@ import { api } from '../bridge/api';
 import { isCancellation, toAppError, type AppError } from '../bridge/errors';
 import type {
   BuildOptions,
+  UsbMapInfo,
   BuildPlan,
   BuildResult,
   HardwareProfile,
@@ -24,6 +25,7 @@ import { useWizard } from './wizard';
 
 /** User-editable build options; the target comes from the compatibility step. */
 export interface OptionsDraft {
+  usbMap: UsbMapInfo | null;
   smbiosOverride: string | null;
   extraBootArgs: string | null;
   verbose: boolean;
@@ -40,6 +42,7 @@ export interface OptionsDraft {
 }
 
 export const DEFAULT_DRAFT: OptionsDraft = {
+  usbMap: null,
   smbiosOverride: null,
   extraBootArgs: null,
   verbose: true,
@@ -112,6 +115,7 @@ export function toBuildOptions(
     identity: keep ? identity : null,
     disableUnsupportedGpus: draft.disableUnsupportedGpus,
     pickerTimeout: draft.pickerTimeout,
+    ...(draft.usbMap && { usbPortMap: draft.usbMap.plist }),
     prepareAudioPatch: target === '26' && draft.prepareAudioPatch,
   };
 }

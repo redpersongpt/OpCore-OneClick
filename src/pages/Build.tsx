@@ -138,6 +138,7 @@ export default function Build() {
             identityReusable={canReuseIdentity(b.draft, b.identity, plannedModel) || !b.draft.keepIdentity}
             plannedModel={plannedModel}
             showIntelWifi={hasIntelWifi(profile)}
+            showUsbMap={profile.vm === null}
             disabled={b.building}
           />
         </Section>
