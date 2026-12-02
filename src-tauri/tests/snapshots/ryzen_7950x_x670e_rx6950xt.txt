@@ -17,8 +17,8 @@ releases:
   12    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=9 ssdts=2
   13    supported   | ok MacPro7,1 sbm=Default csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
   14    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
-  15    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
-  26    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=11 ssdts=2
+  15    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=13 ssdts=2
+  26    supported   | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=WhateverGreen kexts=13 ssdts=2
 report-notes:
   [warning] platform: BitLocker and dual boot
 
@@ -26,7 +26,7 @@ report-notes:
 smbios: MacPro7,1 | alternatives: -
 secure-boot-model: Disabled
 csr-active-config: 00000000
-boot-args: -radcodec agdpmod=ignore revpatch=pci,cpuname,sbvmm -v keepsyms=1 debug=0x100
+boot-args: -radcodec agdpmod=ignore bt_pcie_srs=1 bt-transport-override=0 revpatch=pci,cpuname,sbvmm -v keepsyms=1 debug=0x100
 amd-core-count: 16
 kexts:
   + Lilu.kext (Lilu) required
@@ -37,7 +37,9 @@ kexts:
   - SMCAMDProcessor.kext (SMCAMDProcessor)
   + AppleMCEReporterDisabler.kext (AppleMCEReporterDisabler) [19.0.0..] required
   + AppleIGC.kext (AppleIGC) [19.0.0..] required
-  + AirportMtkWlan.kext (AirportMtkWlan-Tahoe) [25.0.0..25.99.99]
+  + AirportMtkWlan.kext (AirportMtkWlan-Tahoe-BT) [25.0.0..25.99.99]
+  + AirportMtkBtFw.kext (AirportMtkBt) [25.0.0..25.99.99]
+  + AirportMtkBtPatcher.kext (AirportMtkBt) [25.0.0..25.99.99]
   + USBToolBox.kext (USBToolBox) required
   + UTBDefault.kext (USBToolBox) required
   + NVMeFix.kext (NVMeFix) [18.0.0..]
@@ -135,7 +137,7 @@ notes:
   [info] ethernet: Intel I225-V Ethernet
   [info] ethernet: Aquantia AQC113 Ethernet
   [info] wifi: MediaTek MT7922 (AMD RZ616) uses the macOS Wi-Fi menu
-  [info] bluetooth: MediaTek Bluetooth MT7922: Bluetooth not supported
+  [info] bluetooth: MediaTek MT7922 Bluetooth
   [info] ethernet: Aquantia kernel patches added
   [info] acpi: Generic prebuilt SSDTs
   [info] firmware: Resizable BAR

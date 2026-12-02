@@ -16,8 +16,8 @@ releases:
   12    unsupported | err NO_DISPLAY_PATH (recoverable)
   13    unsupported | err NO_DISPLAY_PATH (recoverable)
   14    unsupported | err NO_DISPLAY_PATH (recoverable)
-  15    expert      | ok MacBookPro16,2 sbm=Disabled csr=00000000 gpu=none kexts=17 ssdts=2
-  26    expert      root-patch | ok MacBookPro16,2 sbm=Disabled csr=00000000 gpu=none kexts=17 ssdts=2
+  15    expert      | ok MacBookPro16,2 sbm=Disabled csr=00000000 gpu=none kexts=19 ssdts=2
+  26    expert      root-patch | ok MacBookPro16,2 sbm=Disabled csr=00000000 gpu=none kexts=19 ssdts=2
 report-notes:
   [warning] gpu: Only with workarounds on macOS Tahoe 26
   [warning] audio: Limitation on macOS Tahoe 26

@@ -1605,6 +1605,13 @@ fn modern_wifi(ctx: &PlanContext, plan: &mut BuildPlan, st: &mut State, info: &W
             return;
         }
     };
+    let paired = ctx.profile.wifi.as_ref().zip(ctx.profile.bluetooth.as_ref())
+        .is_some_and(|(wifi, bt)| device_db::paired_mediatek_radio(wifi, bt));
+    let id = match (id, paired) {
+        ("AirportMtkWlan-Sequoia", true) => "AirportMtkWlan-Sequoia-BT",
+        ("AirportMtkWlan-Tahoe", true) => "AirportMtkWlan-Tahoe-BT",
+        _ => id,
+    };
     push(plan, kext(id, bundle, format!("{} Wi-Fi for {}.", info.chip, ctx.target.display_name()))
         .required_if(!st.ethernet_ok).min(min).max(max));
     st.wifi_ok = true;
@@ -1927,6 +1934,21 @@ fn bluetooth(ctx: &PlanContext, plan: &mut BuildPlan) {
     let chip = info.chip.clone();
     let modern = target >= MacOsVersion::Monterey;
     match info.driver {
+        BluetoothDriver::MediaTekMt79 => {
+            if target < MacOsVersion::Sequoia {
+                note(plan, NoteLevel::Info, "bluetooth", format!("{chip}: no driver on this release"), info.notes.join(" "));
+                return;
+            }
+            let (min, max) = if target == MacOsVersion::Sequoia { ("24.2.0", "24.99.99") } else { (DARWIN_26, "25.99.99") };
+            for bundle in ["AirportMtkBtFw.kext", "AirportMtkBtPatcher.kext"] {
+                push(plan, kext("AirportMtkBt", bundle, format!("Bluetooth support for the {chip}.")).optional().min(min).max(max));
+            }
+            if target == MacOsVersion::Tahoe {
+                boot_arg(plan, "bt_pcie_srs=1");
+                boot_arg(plan, "bt-transport-override=0");
+            }
+            note(plan, NoteLevel::Info, "bluetooth", chip, info.notes.join(" "));
+        }
         BluetoothDriver::IntelBluetooth => {
             // IntelBluetoothFirmware FAQ: 12+ = Firmware + IntelBTPatcher +
             // BlueToolFixup, no injector; 11 and older use the injector.
@@ -3099,6 +3121,32 @@ mod tests {
         assert!(find(&plan, AMFIPASS_ID, "AMFIPass.kext").required);
         assert!(plans_root_patch(&plan));
         assert!(arg(&plan, "-amfipassbeta").is_none());
+    }
+
+    #[test]
+    fn mediatek_combo_uses_matching_firmware_and_wifi_edition() {
+        let mut p = kblr_laptop();
+        p.wifi = Some(pci("14c3", "0616", Some(WIFI_PATH)));
+        p.bluetooth = Some(usb_dev("0489", "e0d8"));
+        for (target, wifi, min, max) in [(Sequoia, "AirportMtkWlan-Sequoia-BT", "24.2.0", "24.99.99"),
+            (Tahoe, "AirportMtkWlan-Tahoe-BT", "25.0.0", "25.99.99")] {
+            let plan = run(&p, target, "MacBookPro16,2");
+            assert!(has_catalog(&plan, wifi));
+            for bundle in ["AirportMtkBtFw.kext", "AirportMtkBtPatcher.kext"] {
+                assert_eq!(range(find(&plan, "AirportMtkBt", bundle)), (Some(min), Some(max)));
+            }
+            assert!(!has_bundle(&plan, "BlueToolFixup.kext"));
+            assert_eq!(arg(&plan, "bt_pcie_srs="), (target == Tahoe).then_some("bt_pcie_srs=1"));
+            assert_eq!(arg(&plan, "bt-transport-override="), (target == Tahoe).then_some("bt-transport-override=0"));
+        }
+        let older = run(&p, Sonoma, "MacBookPro16,2");
+        assert!(has_catalog(&older, "SimpleMtkWlan") && !has_catalog(&older, "AirportMtkBt"));
+        p.bluetooth = Some(usb_dev("0e8d", "0608"));
+        let different_chip = run(&p, Tahoe, "MacBookPro16,2");
+        assert!(has_catalog(&different_chip, "AirportMtkWlan-Tahoe"));
+        p.bluetooth = Some(usb_dev("0e8d", "ffff"));
+        let unknown = run(&p, Tahoe, "MacBookPro16,2");
+        assert!(!has_catalog(&unknown, "AirportMtkBt") && arg(&unknown, "bt_pcie_srs=").is_none());
     }
 
     #[test]

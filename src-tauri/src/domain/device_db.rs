@@ -1308,6 +1308,7 @@ pub enum BluetoothDriver {
     BroadcomPatchRam,
     /// Apple/Broadcom modules with native firmware (BCM94360/20702 Apple ids) — BlueToolFixup only on 12+.
     BroadcomNative,
+    MediaTekMt79,
     /// Realtek — RealtekBluetoothFirmware (experimental).
     Realtek,
     Unsupported,
@@ -1329,7 +1330,7 @@ pub struct BluetoothInfo {
 
 impl BluetoothInfo {
     fn new(driver: BluetoothDriver, chip: impl Into<String>, needs_injector: bool) -> Self {
-        let needs_bluetoolfixup = driver != BluetoothDriver::Unsupported;
+        let needs_bluetoolfixup = !matches!(driver, BluetoothDriver::Unsupported | BluetoothDriver::MediaTekMt79);
         Self {
             driver,
             chip: chip.into(),
@@ -1430,6 +1431,41 @@ pub fn bluetooth_driver(nic: &ProfileNic) -> BluetoothDriver {
     bluetooth_info(nic).driver
 }
 
+// Only explicit product matches from the firmware bundle. The vendor-wide
+// personality also matches unrelated MediaTek USB devices.
+const MT7921_BT: &[(u16, u16)] = &[
+    (0x0489, 0xE0C8), (0x0489, 0xE0CD), (0x0489, 0xE0E0), (0x0489, 0xE0F2),
+    (0x04CA, 0x3802), (0x0E8D, 0x0608), (0x0E8D, 0x7961), (0x13D3, 0x3563),
+    (0x13D3, 0x3564), (0x13D3, 0x3567), (0x13D3, 0x3576), (0x13D3, 0x3578),
+    (0x13D3, 0x3583), (0x13D3, 0x3606),
+];
+const MT7922_BT: &[(u16, u16)] = &[
+    (0x0489, 0xE0D8), (0x0489, 0xE0D9), (0x0489, 0xE0E2), (0x0489, 0xE0E4),
+    (0x0489, 0xE0F1), (0x0489, 0xE0F2), (0x0489, 0xE0F5), (0x0489, 0xE0F6),
+    (0x0489, 0xE102), (0x0489, 0xE11D), (0x0489, 0xE152), (0x0489, 0xE153),
+    (0x0489, 0xE170), (0x0489, 0xE174), (0x04CA, 0x3804), (0x04CA, 0x3807),
+    (0x04CA, 0x38E4), (0x0E8D, 0x0616), (0x0E8D, 0x7920), (0x0E8D, 0x7922),
+    (0x0E8D, 0xA616), (0x0E8D, 0xC616), (0x0E8D, 0xE616), (0x13D3, 0x3568),
+    (0x13D3, 0x3584), (0x13D3, 0x3585), (0x13D3, 0x3605), (0x13D3, 0x3607),
+    (0x13D3, 0x3610), (0x13D3, 0x3614), (0x13D3, 0x3615), (0x13D3, 0x3633),
+    (0x35F5, 0x7922),
+];
+
+fn mediatek_bt_chip(nic: &ProfileNic) -> Option<u16> {
+    if nic.bus != DeviceBus::Usb { return None; }
+    let id = nic_ids(nic)?;
+    if MT7921_BT.contains(&id) { Some(0x7961) }
+    else if MT7922_BT.contains(&id) { Some(0x7922) }
+    else { None }
+}
+
+pub fn paired_mediatek_radio(wifi: &ProfileNic, bt: &ProfileNic) -> bool {
+    if wifi.bus != DeviceBus::Pci { return false; }
+    matches!((nic_ids(wifi), mediatek_bt_chip(bt)),
+        (Some((VENDOR_MEDIATEK, 0x0608 | 0x7961)), Some(0x7961))
+        | (Some((VENDOR_MEDIATEK, 0x0616 | 0x7922)), Some(0x7922)))
+}
+
 /// Full Bluetooth decision by USB VID:PID.
 pub fn bluetooth_info(nic: &ProfileNic) -> BluetoothInfo {
     use BluetoothDriver as D;
@@ -1441,6 +1477,11 @@ pub fn bluetooth_info(nic: &ProfileNic) -> BluetoothInfo {
         )
         .note("The USB vendor/product id is unknown, so no driver can be chosen.");
     };
+    if let Some(chip) = mediatek_bt_chip(nic) {
+        let name = if chip == 0x7961 { "MediaTek MT7921 Bluetooth" } else { "MediaTek MT7922 Bluetooth" };
+        return BluetoothInfo::new(D::MediaTekMt79, name, false)
+            .note("The USB firmware and Lilu plugin support Sequoia 15.2+ and Tahoe. Map the Bluetooth USB port as internal.");
+    }
     if vendor == USB_INTEL {
         if let Some(chip) = lookup(INTEL_BT, product) {
             let mut info = BluetoothInfo::new(D::IntelBluetooth, chip, true).note(
@@ -1507,7 +1548,7 @@ pub fn bluetooth_info(nic: &ProfileNic) -> BluetoothInfo {
             "Atheros/Qualcomm Bluetooth has no current driver (Ath3kBT only covered a few AR3011/AR3012 \
              modules up to macOS 11).",
         ),
-        USB_MEDIATEK => ("MediaTek Bluetooth", "MediaTek Bluetooth has no macOS driver."),
+        USB_MEDIATEK => ("MediaTek Bluetooth", "The detected USB product is not matched by a tested MediaTek Bluetooth package."),
         _ => ("Bluetooth controller", "No macOS driver is known for this Bluetooth controller."),
     };
     BluetoothInfo::new(D::Unsupported, display_name(nic, chip), false).note(note)
@@ -2488,7 +2529,7 @@ mod tests {
         );
         assert_eq!(
             bluetooth_driver(&usb("0e8d", "0616")),
-            BluetoothDriver::Unsupported
+            BluetoothDriver::MediaTekMt79
         );
     }
 

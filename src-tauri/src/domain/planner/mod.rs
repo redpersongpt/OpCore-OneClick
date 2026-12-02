@@ -467,7 +467,7 @@ fn wireless_disables_io_mapper(plan: &BuildPlan) -> bool {
 
 fn wifi_recovery_unverified(plan: &BuildPlan) -> bool {
     plan.kexts.iter().any(|k| k.enabled && matches!(k.catalog_id.as_str(),
-        "AirportMtkWlan-Sequoia" | "AirportMtkWlan-Tahoe" | "BE200-Sequoia" | "BE200-Tahoe"))
+        "AirportMtkWlan-Sequoia" | "AirportMtkWlan-Tahoe" | "AirportMtkWlan-Sequoia-BT" | "AirportMtkWlan-Tahoe-BT" | "BE200-Sequoia" | "BE200-Tahoe"))
 }
 
 /// csr-active-config for VoodooHDA in /Library/Extensions:

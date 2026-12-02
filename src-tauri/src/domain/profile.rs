@@ -639,7 +639,8 @@ fn primary_bluetooth(devices: &[NetworkDevice], wifi: Option<&ProfileNic>) -> Op
                 (Some(w), Some(b)) => !same_radio_maker(w, b),
                 _ => false,
             };
-            (n.bus != DeviceBus::Usb, unsupported, other_maker)
+            let paired = wifi.is_some_and(|w| device_db::paired_mediatek_radio(w, n));
+            (n.bus != DeviceBus::Usb, unsupported, !paired, other_maker)
         })
 }
 

@@ -922,6 +922,45 @@ static CATALOG: &[KextCatalogEntry] = &[
         description: "Rembrandt APU graphics plugin for the internal EFI after installation.",
     },
     KextCatalogEntry {
+        id: "AirportMtkWlan-Sequoia-BT",
+        repo: "Arxusion/AirportMtkWlan",
+        pin: Pin {
+            version: "2.4.0",
+            url: gh_release!("Arxusion/AirportMtkWlan", "v2.4.0", "AirportMtkWlan-Sequoia-v2.4.0.zip"),
+            sha256: "e4538a167790a53774a423f8d7f6d2ff485119ec309aa9aa11e8db8255bfb425",
+        },
+        archive: ArchiveKind::Zip,
+        latest_asset_regex: "",
+        bundles: &["AirportMtkWlan.kext"],
+        description: "Sequoia Wi-Fi for a matched MediaTek Wi-Fi and Bluetooth module.",
+    },
+    KextCatalogEntry {
+        id: "AirportMtkWlan-Tahoe-BT",
+        repo: "Arxusion/AirportMtkWlan",
+        pin: Pin {
+            version: "2.4.0",
+            url: gh_release!("Arxusion/AirportMtkWlan", "v2.4.0", "AirportMtkWlan-Tahoe-v2.4.0.zip"),
+            sha256: "e9d84abff2477d5c01a11ff451bc6bb81df959a3453d0ffa0baf12f08b1f0ad8",
+        },
+        archive: ArchiveKind::Zip,
+        latest_asset_regex: "",
+        bundles: &["AirportMtkWlan.kext"],
+        description: "Tahoe Wi-Fi for a matched MediaTek Wi-Fi and Bluetooth module.",
+    },
+    KextCatalogEntry {
+        id: "AirportMtkBt",
+        repo: "Arxusion/AirportMtkWlan",
+        pin: Pin {
+            version: "2.4.0",
+            url: gh_release!("Arxusion/AirportMtkWlan", "v2.4.0", "AirportMtkBt-v2.4.0.zip"),
+            sha256: "8489dd6eb802469dc156bec8329bad86dc80e3a4c3a127eb1f7072449c4154df",
+        },
+        archive: ArchiveKind::Zip,
+        latest_asset_regex: "",
+        bundles: &["AirportMtkBtFw.kext", "AirportMtkBtPatcher.kext"],
+        description: "Firmware and Bluetooth compatibility for MT7921 and MT7922 modules.",
+    },
+    KextCatalogEntry {
         id: "AirportMtkWlan-Sequoia",
         repo: "Arxusion/AirportMtkWlan",
         pin: Pin {

@@ -259,6 +259,13 @@ async fn network_efi_build_and_ocvalidate() {
             let exe = driver["ExecutablePath"].as_string().unwrap();
             assert!(!exe.is_empty());
             assert!(Path::new(&result.efi_path).join("EFI/OC/Kexts").join(bundle).join(exe).is_file());
+            if name == "mt7922-tahoe" {
+                let entries = kernel["Add"].as_array().unwrap();
+                let position = |bundle| entries.iter().position(|e| e.as_dictionary().is_some_and(|k|
+                    k["BundlePath"].as_string() == Some(bundle) && k["Enabled"].as_boolean() == Some(true)));
+                assert!(position("Lilu.kext").unwrap() < position("AirportMtkBtPatcher.kext").unwrap());
+                assert!(position("AirportMtkBtFw.kext").is_some() && position("BlueToolFixup.kext").is_none());
+            }
             if name.starts_with("mt7922") {
                 assert_eq!(kernel["Quirks"].as_dictionary().unwrap()["DisableIoMapper"].as_boolean(), Some(true));
             }

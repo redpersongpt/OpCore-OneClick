@@ -1211,7 +1211,8 @@ fn network_components(profile: &HardwareProfile, focus: MacOsVersion) -> Vec<Com
         let info = device_db::bluetooth_info(bt);
         let level = match info.driver {
             BluetoothDriver::Unsupported => SupportLevel::Unsupported,
-            BluetoothDriver::Realtek => SupportLevel::Partial,
+            BluetoothDriver::MediaTekMt79 if focus < MacOsVersion::Sequoia => SupportLevel::Unsupported,
+            BluetoothDriver::Realtek | BluetoothDriver::MediaTekMt79 => SupportLevel::Partial,
             _ => SupportLevel::Supported,
         };
         out.push(component(
