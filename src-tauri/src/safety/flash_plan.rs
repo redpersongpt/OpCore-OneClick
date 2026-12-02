@@ -462,37 +462,8 @@ for NODE in $(lsblk -lnpo NAME "$DEV"); do
   release "$NODE" || fail UNMOUNT_FAILED "$NODE"
 done
 
-step partition
-for NODE in $(lsblk -lnpo NAME,TYPE "$DEV" | awk '$2 == "part" {{ print $1 }}'); do
-  wipefs -a "$NODE" >/dev/null 2>&1 || true
-done
-wipefs -a "$DEV" >/dev/null 2>&1 || fail WIPE_FAILED
-case "$PARTTOOL" in
-  sgdisk)
-    sgdisk -Z "$DEV" >/dev/null 2>&1 || true
-    sgdisk -o -n 1:0:0 -t 1:EF00 -c 1:{label} "$DEV" >/dev/null || fail PARTITION_FAILED ;;
-  sfdisk)
-    printf 'label: gpt\n,,U\n' | sfdisk --wipe always "$DEV" >/dev/null || fail PARTITION_FAILED ;;
-  parted)
-    parted -s "$DEV" mklabel gpt mkpart {label} fat32 1MiB 100% set 1 esp on >/dev/null || fail PARTITION_FAILED ;;
-esac
-blockdev --rereadpt "$DEV" 2>/dev/null || partprobe "$DEV" 2>/dev/null || partx -u "$DEV" 2>/dev/null || true
-if command -v udevadm >/dev/null 2>&1; then udevadm settle --timeout=30 2>/dev/null || true; fi
-PART=
-i=0
-while [ "$i" -lt 15 ]; do
-  PART=$(lsblk -lnpo NAME,TYPE "$DEV" | awk '$2 == "part" {{ print $1; exit }}')
-  if [ -n "$PART" ] && [ -b "$PART" ]; then break; fi
-  PART=
-  i=$((i + 1))
-  sleep 1
-done
-[ -n "$PART" ] || fail PARTITION_MISSING
-release "$PART" || fail UNMOUNT_FAILED "$PART"
-
-step format
-"$MKFS" -F 32 -n {label} "$PART" >/dev/null || fail FORMAT_FAILED
-release "$PART" || fail UNMOUNT_FAILED "$PART"
+LABEL={label}
+{partition}
 mount -t vfat -o "uid={uid},gid={gid},umask=022,flush" "$PART" "$MNT" || fail MOUNT_FAILED
 MOUNTED=1
 
@@ -511,6 +482,7 @@ release "$PART" || true
 sync
 step complete
 "#,
+            partition = include_str!("linux_partition.sh"),
             protected_mounts = crate::safety::disks::linux::SYSTEM_MOUNTS.iter().map(|p| p.to_string())
                 .chain(crate::safety::disks::linux::LIVE_MEDIA_MOUNTS.iter().map(|p| format!("{p}|{p}/*")))
                 .collect::<Vec<_>>().join("|"),
@@ -775,9 +747,9 @@ mod tests {
     #[test]
     fn linux_script_partitions_formats_and_copies() {
         let s = script();
-        assert!(s.contains("sgdisk -o -n 1:0:0 -t 1:EF00 -c 1:OPENCORE \"$DEV\""));
+        assert!(s.contains("sgdisk -o -n 1:0:0 -t 1:EF00 -c 1:\"$LABEL\" \"$DEV\""));
         assert!(s.contains("printf 'label: gpt\\n,,U\\n' | sfdisk --wipe always \"$DEV\""));
-        assert!(s.contains("\"$MKFS\" -F 32 -n OPENCORE \"$PART\""));
+        assert!(s.contains("\"$MKFS\" -F 32 -n \"$LABEL\" \"$PART\""));
         assert!(s.contains("mount -t vfat -o \"uid=1000,gid=1000,umask=022,flush\" \"$PART\" \"$MNT\""));
         assert!(s.contains("cp -P -- "));
         assert!(s.contains(r"user'\''s files"));

@@ -247,7 +247,10 @@ async fn network_efi_build_and_ocvalidate() {
 }
 
 #[cfg(any(target_os = "linux", windows))]
-use app_lib::safety::payload::{self, EfiPayload, PayloadFile, RecoveryPayload, TargetReport};
+use app_lib::safety::payload::{self, EfiPayload, PayloadFile, RecoveryPayload};
+
+#[cfg(windows)]
+use app_lib::safety::payload::TargetReport;
 
 #[cfg(windows)]
 async fn volume_report(root: &Path, efi: &EfiPayload, recovery: &RecoveryPayload, copy: bool) -> Result<TargetReport, app_lib::error::AppError> {
@@ -257,27 +260,8 @@ async fn volume_report(root: &Path, efi: &EfiPayload, recovery: &RecoveryPayload
     payload::read_target(root, efi, Some(recovery)).await
 }
 
-#[cfg(target_os = "linux")]
-async fn volume_report(root: &Path, efi: &EfiPayload, recovery: &RecoveryPayload, copy: bool) -> Result<TargetReport, app_lib::error::AppError> {
-    use app_lib::safety::flash_plan::LinuxPayloadScript;
-    use std::process::Command;
-
-    let steps = LinuxPayloadScript::new(efi, Some(recovery))?;
-    let mut script = String::from("set -eu\nstep() { :; }\nfail() { echo \"$*\" >&2; exit 3; }\n");
-    if copy {
-        script.push_str(&steps.copy);
-        script.push_str("sync\n");
-    }
-    script.push_str(&steps.readback);
-    let output = Command::new("sh").arg("-c").arg(script).env("MNT", root).output()?;
-    if !output.status.success() {
-        return Err(app_lib::error::AppError::new("SMOKE_FAILED", String::from_utf8_lossy(&output.stderr)));
-    }
-    Ok(payload::parse_script_report(&String::from_utf8_lossy(&output.stdout)))
-}
-
 #[cfg(any(target_os = "linux", windows))]
-async fn check_installer_volume(source: &Path, volume: &Path) -> Result<(), app_lib::error::AppError> {
+fn installer_payload(source: &Path) -> Result<(EfiPayload, RecoveryPayload), app_lib::error::AppError> {
     use sha2::{Digest, Sha256};
     use app_lib::error::AppError;
 
@@ -303,6 +287,14 @@ async fn check_installer_volume(source: &Path, volume: &Path) -> Result<(), app_
         dmg: file("BaseSystem.dmg", b"image")?, chunklist: file("BaseSystem.chunklist", b"chunks")?,
         dir, version: "test".into(), product: String::new(), binding: String::new(),
     };
+    Ok((efi, recovery))
+}
+
+#[cfg(windows)]
+async fn check_installer_volume(source: &Path, volume: &Path) -> Result<(), app_lib::error::AppError> {
+    use app_lib::error::AppError;
+
+    let (efi, recovery) = installer_payload(source)?;
     let read = volume_report(volume, &efi, &recovery, true).await?;
     payload::verify_target(&efi, Some(&recovery), &read)?;
     if volume.join("EFI/OC/._config.plist").exists() {
@@ -318,27 +310,35 @@ async fn check_installer_volume(source: &Path, volume: &Path) -> Result<(), app_
 }
 
 #[cfg(target_os = "linux")]
-#[tokio::test]
-#[ignore = "mounts a temporary FAT32 image with sudo"]
-async fn checks_payload_on_a_fat32_loop_mount() {
-    use std::os::unix::fs::MetadataExt;
+#[test]
+#[ignore = "partitions a temporary loop device with sudo"]
+fn checks_gpt_installer_on_a_loop_device() {
+    use app_lib::safety::flash_plan::LinuxPayloadScript;
+    use std::os::unix::fs::DirBuilderExt;
     use std::process::Command;
 
     let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-    std::fs::create_dir(&dir).unwrap();
-    let mount = dir.join("mount");
-    std::fs::create_dir(&mount).unwrap();
-    let image = dir.join("installer.img");
-    std::fs::File::create_new(&image).unwrap().set_len(128 << 20).unwrap();
-    assert!(Command::new("mkfs.fat").args(["-F", "32"]).arg(&image).status().unwrap().success());
-    let owner = std::fs::metadata(&dir).unwrap();
-    let options = format!("loop,nodev,nosuid,noexec,uid={},gid={}", owner.uid(), owner.gid());
-    assert!(Command::new("sudo").args(["-n", "mount", "-t", "vfat", "-o", &options])
-        .arg(&image).arg(&mount).status().unwrap().success());
-    let result = check_installer_volume(&dir.join("source"), &mount).await;
-    assert!(Command::new("sudo").args(["-n", "umount"]).arg(&mount).status().unwrap().success());
+    std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    std::fs::create_dir(dir.join("mount")).unwrap();
+    let (efi, recovery) = installer_payload(&dir.join("source")).unwrap();
+    let steps = LinuxPayloadScript::new(&efi, Some(&recovery)).unwrap();
+    std::fs::write(dir.join("copy.sh"), steps.copy).unwrap();
+    std::fs::write(dir.join("read.sh"), steps.readback).unwrap();
+    let project = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for tool in ["sgdisk", "sfdisk", "parted"] {
+        let output = Command::new("sudo").args(["-n", "sh"])
+            .arg(project.join("tests/host_smoke/loop-volume.sh")).arg(&dir).arg(tool)
+            .arg(project.join("src/safety/linux_partition.sh")).output().unwrap();
+        assert!(output.status.success(), "{tool}: {}", String::from_utf8_lossy(&output.stderr));
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let (intact, damaged) = stdout.split_once("DAMAGED\n").unwrap();
+        payload::verify_target(&efi, Some(&recovery), &payload::parse_script_report(intact)).unwrap();
+        let err = payload::verify_target(&efi, Some(&recovery), &payload::parse_script_report(damaged)).unwrap_err();
+        assert_eq!(err.code, "VERIFY_FAILED");
+        assert!(err.message.contains("BaseSystem.dmg"));
+        eprintln!("Verified {tool} GPT, FAT32 and installer readback");
+    }
     std::fs::remove_dir_all(dir).unwrap();
-    result.unwrap();
 }
 
 #[cfg(windows)]
