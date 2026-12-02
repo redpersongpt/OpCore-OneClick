@@ -203,7 +203,7 @@ async fn network_efi_build_and_ocvalidate() {
         .collect();
     for (name, profile, target) in [
         ("haswell-monterey", &haswell, MacOsVersion::Monterey),
-        ("kvm-picker", &vm, MacOsVersion::Sequoia),
+        ("kvm-picker", &vm, MacOsVersion::Ventura),
         ("x58-monterey", &x58, MacOsVersion::Monterey),
         ("x58-ventura", &x58, MacOsVersion::Ventura),
         ("penryn-mojave", &penryn, MacOsVersion::Mojave),

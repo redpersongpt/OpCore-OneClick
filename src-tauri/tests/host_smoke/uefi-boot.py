@@ -55,11 +55,9 @@ def shell_entry(text):
     return None
 
 
-def boot(root, scratch):
+def efi_image(root, scratch):
     manifest = json.loads((root / "kvm-picker-result.json").read_text(encoding="utf-8"))
     efi = Path(manifest["efiPath"]) / "EFI"
-    evidence = root / "uefi"
-    evidence.mkdir(exist_ok=True)
     image = scratch / "installer.img"
     fat = scratch / "volume.fat"
     with image.open("xb") as disk:
@@ -70,7 +68,13 @@ def boot(root, scratch):
     with image.open("r+b") as disk, fat.open("rb") as volume:
         disk.seek(1024**2)
         shutil.copyfileobj(volume, disk, length=1024**2)
+    return image
 
+
+def boot(root, scratch, recovery):
+    evidence = root / "uefi"
+    evidence.mkdir(exist_ok=True)
+    image = root / "recovery-installer.img" if recovery else efi_image(root, scratch)
     firmware = Path("/usr/share/OVMF")
     shutil.copyfile(firmware / "OVMF_VARS_4M.fd", scratch / "vars.fd")
     args = [
@@ -78,7 +82,7 @@ def boot(root, scratch):
         "-m", "768", "-smp", "2", "-nic", "none", "-display", "none", "-no-reboot",
         "-drive", f"if=pflash,format=raw,readonly=on,file={firmware / 'OVMF_CODE_4M.fd'}",
         "-drive", "if=pflash,format=raw,file=vars.fd",
-        "-drive", "if=none,format=raw,id=installer,file=installer.img",
+        "-drive", f"if=none,format=raw,id=installer,snapshot=on,file={image}",
         "-device", "qemu-xhci", "-device", "usb-storage,drive=installer,bootindex=1",
         "-qmp", "unix:monitor.sock,server=on,wait=off", "-serial", f"file:{evidence / 'serial.txt'}",
     ]
@@ -99,6 +103,10 @@ def boot(root, scratch):
                         raise RuntimeError("Missing QEMU monitor greeting")
                     command(stream, "qmp_capabilities")
                     entry = await_screen(stream, evidence, "picker", shell_entry)
+                    if recovery:
+                        entry_pattern = re.compile(r"\b[1-9]\s*[).:].*(?:base system|recovery|\bdmg\b)", re.IGNORECASE)
+                        await_screen(stream, evidence, "recovery-picker", entry_pattern.search)
+                        print("OpenCore discovered Apple Recovery on the written USB image")
                     command(stream, "send-key", keys=[{"type": "qcode", "data": entry}])
                     await_screen(stream, evidence, "shell", lambda text: "mapping table" in text.lower()
                                  or re.search(r"shell\s*>", text, re.IGNORECASE))
@@ -113,4 +121,4 @@ def boot(root, scratch):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="oneclick-uefi-") as temporary:
-        boot(Path(sys.argv[1]).resolve(), Path(temporary))
+        boot(Path(sys.argv[1]).resolve(), Path(temporary), "--recovery" in sys.argv[2:])

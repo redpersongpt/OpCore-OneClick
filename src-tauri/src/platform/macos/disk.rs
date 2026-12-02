@@ -3,7 +3,7 @@
 //! macOS: diskutil inventory, `diskutil eraseDisk FAT32 OPENCORE GPT`, copy
 //! to the mounted volume (without AppleDouble files), verify, eject.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use tracing::{info, warn};
@@ -136,16 +136,6 @@ async fn confirmed_disk(device: &str) -> Result<DiskInfo, AppError> {
     Ok(disk)
 }
 
-/// Remove AppleDouble (`._*`) files: OpenCore would take `._BaseSystem.dmg`
-/// for a second DMG.
-fn remove_apple_double(root: &Path) {
-    for entry in walkdir::WalkDir::new(root).follow_links(false).into_iter().flatten() {
-        if entry.file_type().is_file() && entry.file_name().to_string_lossy().starts_with("._") {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-}
-
 pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &CancellationToken) -> Result<(), AppError> {
     validate_macos_disk(&job.device)?;
     let whole = job.device.trim_start_matches("/dev/").to_string();
@@ -179,8 +169,6 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     .await?;
 
     report(FlashPhase::Verify, 0.0, "Verifying the USB drive");
-    let cleanup_root = root.clone();
-    let _ = tokio::task::spawn_blocking(move || remove_apple_double(&cleanup_root)).await;
     let target = read_target(&root, &efi, recovery.as_ref()).await?;
     verify_target(&efi, recovery.as_ref(), &target)?;
     report(FlashPhase::Verify, 0.8, "Ejecting");
@@ -211,7 +199,6 @@ mod tests {
         let efi = inspect_efi(&src.0).unwrap();
         let recovery = inspect_recovery(&src.0.join("rec")).unwrap();
         copy_payload(&root, &efi, Some(&recovery), &|_, _, _| {}).await.unwrap();
-        remove_apple_double(&root);
         let report = read_target(&root, &efi, Some(&recovery)).await.unwrap();
         verify_target(&efi, Some(&recovery), &report).unwrap();
         assert_eq!(report.dmg_count, Some(1));

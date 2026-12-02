@@ -4,6 +4,11 @@ on:
   push:
     branches: [main, overhaul]
   workflow_dispatch:
+    inputs:
+      apple_recovery:
+        description: Write a signed Apple Recovery image and check its OpenCore picker entry
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,9 +46,19 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf dmidecode pciutils usbutils dosfstools fdisk gdisk parted qemu-system-x86 ovmf mtools tesseract-ocr
       - name: Scan, build and validate
         run: cargo test --locked --test host_smoke -- --ignored --nocapture
+      - name: Write and read back signed Apple Recovery
+        if: runner.os == 'Linux' && inputs.apple_recovery
+        run: cargo test --locked --test recovery_media -- --ignored --nocapture
       - name: Boot the installer through OVMF
         if: runner.os == 'Linux'
-        run: python3 tests/host_smoke/uefi-boot.py "$HOST_SMOKE_OUTPUT"
+        env:
+          CHECK_RECOVERY: ${{ inputs.apple_recovery }}
+        run: |
+          if [[ "$CHECK_RECOVERY" == "true" ]]; then
+            python3 tests/host_smoke/uefi-boot.py "$HOST_SMOKE_OUTPUT" --recovery
+          else
+            python3 tests/host_smoke/uefi-boot.py "$HOST_SMOKE_OUTPUT"
+          fi
       - name: Upload scan and EFI
         if: always()
         uses: actions/upload-artifact@v6

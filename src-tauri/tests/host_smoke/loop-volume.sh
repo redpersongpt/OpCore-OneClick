@@ -20,11 +20,13 @@ cleanup() {
 }
 trap cleanup EXIT
 [ ! -e "$IMAGE" ]
-truncate -s 144M "$IMAGE"
+size=${4:-150994944}
+truncate -s "$size" "$IMAGE"
+chown --reference="$BASE" "$IMAGE"
 DEV=$(losetup --find --show --partscan "$IMAGE")
 [ "$(losetup -j "$IMAGE" | cut -d: -f1)" = "$DEV" ]
 [ "$(lsblk -dnro TYPE "$DEV")" = loop ]
-[ "$(blockdev --getsize64 "$DEV")" = 150994944 ]
+[ "$(blockdev --getsize64 "$DEV")" = "$size" ]
 printf 'label: dos\n,40M,L\n,,L\n' | sfdisk --quiet "$DEV"
 udevadm settle
 . "$PARTITION_SCRIPT"
@@ -43,6 +45,8 @@ mount -t vfat -o ro,nodev,nosuid,noexec "$PART" "$MNT"
 MOUNTED=1
 [ ! -e "$MNT/EFI/OC/._config.plist" ]
 . "$BASE/read.sh"
+# Keep the verified image intact when it is going straight to the firmware test.
+[ "$#" -lt 4 ] || exit 0
 mount -o remount,rw "$MNT"
 printf IMAGE > "$MNT/com.apple.recovery.boot/BaseSystem.dmg"
 umount "$MNT"

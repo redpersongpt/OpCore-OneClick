@@ -385,6 +385,28 @@ pub enum CopyStage {
     Recovery,
 }
 
+/// Clean the two installer directories before the FAT volume is unmounted.
+/// OpenCore would otherwise see a second DMG named ._BaseSystem.dmg.
+#[cfg(target_os = "macos")]
+fn remove_apple_double(root: &Path, with_recovery: bool) -> Result<(), AppError> {
+    let mut dirs = vec![root.join("EFI")];
+    if with_recovery {
+        dirs.push(root.join(RECOVERY_DIR_NAME));
+    }
+    for dir in dirs {
+        for entry in walkdir::WalkDir::new(dir).follow_links(false) {
+            let entry = entry.map_err(|e| AppError::new("COPY_FAILED", format!("Reading the installer folder: {e}")))?;
+            if entry.file_type().is_file() && entry.file_name().to_string_lossy().starts_with("._") {
+                match std::fs::remove_file(entry.path()) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(copy_error(&entry.path().display().to_string(), e)),
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Copy the EFI folder and the recovery files to the mounted volume root.
 /// `progress(stage, fraction_of_stage, message)`.
 pub async fn copy_payload(
@@ -423,6 +445,13 @@ pub async fn copy_payload(
             .await?;
         }
         progress(CopyStage::Recovery, 1.0, "Recovery copied");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let root = target_root.to_owned();
+        let with_recovery = recovery.is_some();
+        tokio::task::spawn_blocking(move || remove_apple_double(&root, with_recovery)).await
+            .map_err(|e| AppError::new("INTERNAL_ERROR", e.to_string()))??;
     }
     Ok(())
 }
