@@ -137,14 +137,7 @@ async fn current_state(
             ),
         ));
     }
-    let efi_root = resolve_efi(efi_path, paths)?;
-    let recovery_dir = recovery.map(|v| paths.recovery_dir(v.id()));
-    let (efi, recovery_payload) = payload::load_payload(&efi_root, recovery_dir.as_deref()).await?;
-    if let (Some(version), Some(found)) = (recovery, &recovery_payload) {
-        if found.version != version.id() {
-            return Err(AppError::new("RECOVERY_NOT_READY", "The cached recovery image belongs to another macOS release"));
-        }
-    }
+    let (efi, recovery_payload, recovery_dir) = installer_payload(efi_path, recovery, paths).await?;
     let mut sources = vec![efi.root.clone()];
     sources.extend(recovery_payload.as_ref().map(|r| r.dir.clone()));
     if sources.iter().any(|p| path_on_disk(&disk, p)) {
@@ -152,12 +145,7 @@ async fn current_state(
             .with_suggestion("Choose a different USB drive."));
     }
     let needed = payload::required_capacity(&efi, recovery_payload.as_ref());
-    if disk.size_bytes < needed {
-        return Err(AppError::new(
-            "DISK_TOO_SMALL",
-            format!("{} is too small: {} MB are needed", disk.device_path, needed / 1_000_000),
-        ));
-    }
+    crate::safety::flash_plan::check_disk_capacity(disk.size_bytes, needed)?;
     let binding = FlashBinding {
         device: disk.device_path.clone(),
         disk_fingerprint: build_fingerprint(&disk),
@@ -167,6 +155,28 @@ async fn current_state(
         payload_state_hash: recovery_payload.as_ref().map(|r| r.binding.clone()),
     };
     Ok(FlashState { disk, binding, efi, recovery_dir })
+}
+
+async fn installer_payload(
+    efi_path: &str, recovery: Option<MacOsVersion>, paths: &AppPaths,
+) -> Result<(EfiPayload, Option<payload::RecoveryPayload>, Option<PathBuf>), AppError> {
+    let efi_root = resolve_efi(efi_path, paths)?;
+    let recovery_dir = recovery.map(|v| paths.recovery_dir(v.id()));
+    let (efi, recovery_payload) = payload::load_payload(&efi_root, recovery_dir.as_deref()).await?;
+    if let (Some(version), Some(found)) = (recovery, &recovery_payload) {
+        if found.version != version.id() {
+            return Err(AppError::new("RECOVERY_NOT_READY", "The cached recovery image belongs to another macOS release"));
+        }
+    }
+    Ok((efi, recovery_payload, recovery_dir))
+}
+
+#[tauri::command]
+pub async fn installer_minimum_disk_bytes(
+    efi_path: String, recovery: Option<MacOsVersion>, paths: State<'_, AppPaths>,
+) -> Result<u64, AppError> {
+    let (efi, recovery, _) = installer_payload(&efi_path, recovery, &paths).await?;
+    crate::safety::flash_plan::minimum_disk_bytes(payload::required_capacity(&efi, recovery.as_ref()))
 }
 
 /// Issue a short-lived, single-use token binding (disk identity, EFI hash,

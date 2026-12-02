@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiskInfo, FirmwareCheck } from '../bridge/types';
 import { compatGate, defaultTarget, reachOf, sortedVersions } from '../lib/compat';
-import { confirmPhrase, deviceName, diskBlock, minimumDiskBytes, MIN_BYTES_WITH_RECOVERY, phraseMatches } from '../lib/disk';
+import { confirmPhrase, deviceName, diskBlock, phraseMatches } from '../lib/disk';
 import { checkState, probeFor } from '../lib/firmware';
 import { formatBytes, formatCodecId, formatPercent, formatVram, maskSecret, normalizePciId, parseCodecId, parseCount } from '../lib/format';
 import { buildIssueUrl, MAX_DIAGNOSTICS, redact } from '../lib/issue';
@@ -109,16 +109,10 @@ describe('disks', () => {
   });
 
   it('blocks system disks, backend-blocked disks and small disks', () => {
-    expect(diskBlock(disk({}), MIN_BYTES_WITH_RECOVERY)).toBeNull();
+    expect(diskBlock(disk({}), 3_000_000_000)).toBeNull();
     expect(diskBlock(disk({ isSystemDisk: true }), 0)).toEqual({ kind: 'system' });
     expect(diskBlock(disk({ blockedReason: 'Holds the page file' }), 0)).toEqual({ kind: 'backend', reason: 'Holds the page file' });
-    expect(diskBlock(disk({ sizeBytes: 2_000_000_000 }), MIN_BYTES_WITH_RECOVERY)?.kind).toBe('too_small');
-  });
-
-  it('accepts a 4 GB stick for recovery but grows with a large recovery image', () => {
-    expect(minimumDiskBytes(true, null)).toBeLessThan(4_000_000_000);
-    expect(minimumDiskBytes(true, 5_000_000_000)).toBeGreaterThan(5_000_000_000);
-    expect(minimumDiskBytes(false, null)).toBeLessThan(minimumDiskBytes(true, null));
+    expect(diskBlock(disk({ sizeBytes: 2_000_000_000 }), 3_000_000_000)?.kind).toBe('too_small');
   });
 
   it('confirmation phrase is the size, compared leniently', () => {

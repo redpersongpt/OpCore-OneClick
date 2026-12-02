@@ -18,7 +18,7 @@ use crate::safety::disk_identity::ensure_confirmed;
 use crate::safety::disks::windows::{parse_inventory, WindowsHost, INVENTORY_SCRIPT};
 use crate::safety::disks::{self, drive_letter};
 use crate::safety::flash_plan::{
-    diskpart_error_is_size, diskpart_error_is_transient, diskpart_flash_script, diskpart_rescan_script,
+    check_disk_capacity, diskpart_error_is_size, diskpart_error_is_transient, diskpart_flash_script, diskpart_rescan_script,
     format_error_is_transient, format_volume_ps, parse_diskpart_result, parse_format_volume_result,
     parse_partition_number, parse_volume_root, partition_capacity, windows_diskpart_ps, windows_partition_query_ps,
     windows_partition_sizes, windows_volume_query_ps, DiskpartResult, FlashPhase, FormatVolumeResult,
@@ -220,11 +220,9 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     ensure_confirmed(&disk)?;
     let (efi, recovery) = load_payload(&job.efi_source, job.recovery_source.as_deref()).await?;
     let needed = required_capacity(&efi, recovery.as_ref());
+    check_disk_capacity(disk.size_bytes, needed)?;
     let sizes: Vec<u64> =
         windows_partition_sizes(disk.size_bytes).into_iter().filter(|size| partition_capacity(*size) >= needed).collect();
-    if sizes.is_empty() {
-        return Err(AppError::new("DISK_TOO_SMALL", format!("The USB drive is too small; {} MB are needed", needed / 1_000_000)));
-    }
     let identity = WindowsIdentity {
         size_bytes: disk.size_bytes,
         serial: disk.serial_number.as_deref(),

@@ -80,6 +80,36 @@ impl FlashPhase {
     }
 }
 
+/// Minimum raw disk size for the volume the platform writer will create.
+pub fn minimum_disk_bytes(volume_bytes: u64) -> Result<u64, AppError> {
+    minimum_for(std::env::consts::OS, volume_bytes)
+}
+
+fn minimum_for(os: &str, volume_bytes: u64) -> Result<u64, AppError> {
+    match os {
+        "windows" if volume_bytes > WINDOWS_FAT32_MAX_MB * MIB => Err(AppError::new(
+            "PAYLOAD_TOO_LARGE", "The installer exceeds the largest FAT32 volume this Windows writer can create",
+        )),
+        "windows" => Ok((volume_bytes.div_ceil(MIB) + PARTITION_HEADROOM_MB) * MIB),
+        // diskutil creates a separate EFI partition ahead of the FAT32 data volume.
+        "macos" => Ok(volume_bytes.saturating_add(210 * MIB)),
+        // The first partition is aligned to 1 MiB and the backup GPT occupies the end.
+        "linux" => Ok(volume_bytes.saturating_add(2 * MIB)),
+        _ => Err(AppError::new("UNSUPPORTED_PLATFORM", "USB writing is unavailable on this operating system")),
+    }
+}
+
+pub fn check_disk_capacity(disk_bytes: u64, volume_bytes: u64) -> Result<(), AppError> {
+    let minimum = minimum_disk_bytes(volume_bytes)?;
+    if disk_bytes < minimum {
+        return Err(AppError::new("DISK_TOO_SMALL", format!(
+            "This installer needs a drive of at least {} MiB; the selected drive has {} MiB",
+            minimum.div_ceil(MIB), disk_bytes / MIB,
+        )).recoverable());
+    }
+    Ok(())
+}
+
 /// Partition sizes (MiB) to try on Windows, largest first: the disk minus
 /// headroom, capped at [`WINDOWS_FAT32_MAX_MB`]; smaller fallbacks are used
 /// when Windows still refuses to format the volume as FAT32.
@@ -552,6 +582,21 @@ pub fn linux_script_error(stderr: &str, status: i32) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn confirmation_and_partitioning_agree_at_the_size_boundary() {
+        for needed in [MIB, 80 * MIB + 1, 710_918_897, WINDOWS_FAT32_MAX_MB * MIB] {
+            let minimum = minimum_for("windows", needed).unwrap();
+            assert!(windows_partition_sizes(minimum).iter().any(|mb| partition_capacity(*mb) >= needed));
+            assert!(windows_partition_sizes(minimum - 1).iter().all(|mb| partition_capacity(*mb) < needed));
+            assert_eq!(minimum_for("macos", needed).unwrap(), needed + 210 * MIB);
+            assert_eq!(minimum_for("linux", needed).unwrap(), needed + 2 * MIB);
+            let host_minimum = minimum_disk_bytes(needed).unwrap();
+            assert!(check_disk_capacity(host_minimum, needed).is_ok());
+            assert_eq!(check_disk_capacity(host_minimum - 1, needed).unwrap_err().code, "DISK_TOO_SMALL");
+        }
+        assert_eq!(minimum_for("windows", WINDOWS_FAT32_MAX_MB * MIB + 1).unwrap_err().code, "PAYLOAD_TOO_LARGE");
+    }
 
     #[test]
     fn partition_sizes_respect_the_fat32_cap() {

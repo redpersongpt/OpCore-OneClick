@@ -17,7 +17,7 @@ use crate::safety::device_path::validate_linux_disk;
 use crate::safety::disk_identity::ensure_confirmed;
 use crate::safety::disks::linux::{parse_lsblk, LinuxHost, LSBLK_FALLBACK_COLUMNS};
 use crate::safety::disks;
-use crate::safety::flash_plan::{linux_script_error, FlashPhase, LinuxFlashScript, VOLUME_LABEL};
+use crate::safety::flash_plan::{check_disk_capacity, linux_script_error, FlashPhase, LinuxFlashScript, VOLUME_LABEL};
 use crate::safety::payload::{
     load_payload, parse_script_report, required_capacity, verify_target, RECOVERY_DIR_NAME,
 };
@@ -96,9 +96,7 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     ensure_confirmed(&disk)?;
     let (efi, recovery) = load_payload(&job.efi_source, job.recovery_source.as_deref()).await?;
     let needed = required_capacity(&efi, recovery.as_ref());
-    if disk.size_bytes < needed {
-        return Err(AppError::new("DISK_TOO_SMALL", format!("The USB drive is too small; {} MB are needed", needed / 1_000_000)));
-    }
+    check_disk_capacity(disk.size_bytes, needed)?;
     if process::elevation_method().is_none() {
         return Err(AppError::new("ELEVATION_UNAVAILABLE", "Writing the USB drive needs root rights, but neither pkexec nor sudo is available")
             .with_suggestion("Install polkit (pkexec) and run OpCore-OneClick from a desktop session."));

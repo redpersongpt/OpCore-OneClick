@@ -17,7 +17,7 @@ use crate::safety::disks::macos::{
     boot_disks, build_disk, fat_partition, mounts_by_disk, parse_info, parse_list, whole_disks, MacHost,
 };
 use crate::safety::disks;
-use crate::safety::flash_plan::{FlashPhase, VOLUME_LABEL};
+use crate::safety::flash_plan::{check_disk_capacity, FlashPhase, VOLUME_LABEL};
 use crate::safety::payload::{
     copy_payload, load_payload, read_target, required_capacity, verify_target, CopyStage,
 };
@@ -27,8 +27,6 @@ use crate::tasks::cancellation::CancellationToken;
 const DISKUTIL: &str = "/usr/sbin/diskutil";
 const QUERY_TIMEOUT: Duration = Duration::from_secs(60);
 const ERASE_TIMEOUT: Duration = Duration::from_secs(600);
-/// `eraseDisk … GPT` puts a 200 MiB EFI partition in front of the volume.
-const EFI_PARTITION_BYTES: u64 = 210 * 1024 * 1024;
 
 async fn diskutil(args: &[&str]) -> Result<String, AppError> {
     let output = process::run(DISKUTIL, args, QUERY_TIMEOUT).await?;
@@ -160,9 +158,7 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     let disk = confirmed_disk(&job.device).await?;
     let (efi, recovery) = load_payload(&job.efi_source, job.recovery_source.as_deref()).await?;
     let needed = required_capacity(&efi, recovery.as_ref());
-    if disk.size_bytes.saturating_sub(EFI_PARTITION_BYTES) < needed {
-        return Err(AppError::new("DISK_TOO_SMALL", format!("The USB drive is too small; {} MB are needed", needed / 1_000_000)));
-    }
+    check_disk_capacity(disk.size_bytes, needed)?;
     // Last point where cancelling leaves the drive untouched.
     cancel.check()?;
     // diskutil erases whatever /dev/diskN is now; look once more right before.

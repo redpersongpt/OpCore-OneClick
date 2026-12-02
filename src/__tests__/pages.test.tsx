@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   buildEfi: vi.fn(),
   checkPrivileges: vi.fn(),
   listUsbDevices: vi.fn(),
+  installerMinimumDiskBytes: vi.fn(),
   getCachedRecoveryInfo: vi.fn(),
   flashPrepareConfirmation: vi.fn(),
   flashUsb: vi.fn(),
@@ -445,6 +446,7 @@ describe('Deploy page', () => {
   });
 
   function setup(recoveryReady: boolean) {
+    api.installerMinimumDiskBytes.mockResolvedValue(1_250_000_000);
     useHardware.getState().setProfile(profile(), null);
     useBuild.setState({ result: buildResult('15') });
     api.checkPrivileges.mockResolvedValue({ elevated: true, canElevate: true, detail: '' });
@@ -458,6 +460,19 @@ describe('Deploy page', () => {
         : { available: false, version: null, dmgPath: null, chunklistPath: null, sizeBytes: null, verified: false },
     );
   }
+
+  it('offers a small installer drive that fits the actual EFI and recovery', async () => {
+    setup(true);
+    api.listUsbDevices.mockResolvedValue([
+      disk({ model: 'Small', sizeBytes: 1_000_000_000, sizeDisplay: '1 GB' }),
+      disk({ devicePath: '/dev/sdc', model: 'Travel', sizeBytes: 2_000_000_000, sizeDisplay: '2 GB' }),
+    ]);
+    renderEn(<Deploy />);
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Small/ })).toBeDisabled());
+    expect(api.installerMinimumDiskBytes).toHaveBeenCalledWith('/tmp/build/b1', '15');
+    fireEvent.click(screen.getByRole('radio', { name: /Travel/ }));
+    expect(screen.getByRole('button', { name: 'Write USB drive…' })).toBeEnabled();
+  });
 
   it('needs the recovery for the built target before writing', async () => {
     setup(false);

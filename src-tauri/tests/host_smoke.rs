@@ -358,78 +358,89 @@ fn checks_gpt_installer_on_a_loop_device() {
 
 #[cfg(windows)]
 #[tokio::test]
-#[ignore = "formats a partition inside a temporary virtual disk"]
-async fn formats_fat32_on_a_temporary_vhd() {
+#[ignore = "erases a temporary virtual disk and checks the installer on its FAT32 volume"]
+async fn writes_installer_on_a_temporary_vhd() {
+    use app_lib::error::AppError;
     use app_lib::safety::flash_plan::{
-        format_volume_ps, parse_format_volume_result, FormatVolumeResult, WindowsIdentity,
+        diskpart_flash_script, format_volume_ps, parse_diskpart_result, parse_format_volume_result,
+        parse_partition_number, parse_volume_root, windows_diskpart_ps, windows_partition_query_ps,
+        windows_partition_sizes, windows_volume_query_ps, DiskpartResult, FormatVolumeResult, WindowsIdentity,
     };
     use app_lib::services::process::{powershell, ps_quote};
     use std::time::Duration;
 
+    #[derive(serde::Deserialize)]
+    struct TestDisk {
+        number: u32,
+        serial: String,
+        model: String,
+        bus: String,
+    }
+
     let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     std::fs::create_dir(&dir).unwrap();
-    let image = dir.join("format-test.vhd");
+    let image = dir.join("installer-test.vhd");
     let script = dir.join("create.txt");
-    std::fs::write(
-        &script,
-        format!(
-            "create vdisk file=\"{}\" maximum=128 type=expandable\r\nexit\r\n",
-            image.display()
-        ),
-    )
-    .unwrap();
+    std::fs::write(&script, format!("create vdisk file=\"{}\" maximum=1024 type=expandable\r\nexit\r\n", image.display())).unwrap();
     let image = ps_quote(&image.to_string_lossy());
-    let timeout = Duration::from_secs(90);
+    let timeout = Duration::from_secs(120);
     let setup = format!(
         "$ErrorActionPreference='Stop'\n\
          $null = & diskpart.exe /s {script}\n\
          if ($LASTEXITCODE -ne 0) {{ throw 'VHD creation failed' }}\n\
          $disk = Mount-DiskImage -ImagePath {image} -PassThru | Get-Disk\n\
-         if ($disk.IsBoot -or $disk.IsSystem -or $disk.Size -ne 128MB) {{ throw 'Unexpected test disk' }}\n\
+         if ($disk.IsBoot -or $disk.IsSystem -or $disk.Size -ne 1GB) {{ throw 'Unexpected test disk' }}\n\
          Initialize-Disk -InputObject $disk -PartitionStyle GPT\n\
-         $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter\n\
-         Write-Output ($disk.Number.ToString() + ',' + $p.PartitionNumber.ToString())",
+         $null = New-Partition -DiskNumber $disk.Number -Size 128MB\n\
+         $null = New-Partition -DiskNumber $disk.Number -Size 128MB\n\
+         @{{ number=$disk.Number; serial=[string]$disk.SerialNumber; model=[string]$disk.FriendlyName; bus=[string]$disk.BusType }} | ConvertTo-Json -Compress",
         script = ps_quote(&script.to_string_lossy()),
     );
     let result = async {
         let output = powershell(&setup, timeout).await?.ensure_success("Creating test VHD")?;
-        let numbers = output.stdout.trim().split_once(',').and_then(|(d, p)| Some((d.parse::<u32>().ok()?, p.parse::<u32>().ok()?)))
-            .ok_or_else(|| app_lib::error::AppError::new("VHD_SETUP", output.summary()))?;
-        let (disk, partition) = numbers;
+        let device: TestDisk = serde_json::from_str(output.stdout.trim())?;
+        let disk = device.number;
         let identity = WindowsIdentity {
-            size_bytes: 128 * 1024 * 1024,
-            serial: None,
-            model: None,
-            transport: None,
+            size_bytes: 1 << 30,
+            serial: Some(&device.serial), model: Some(&device.model), transport: Some(&device.bus),
         };
-        let formatter = format_volume_ps(disk, partition, "OPENCORE", &identity)?;
-        let check = format!(
+        let image_guard = format!(
             "$ErrorActionPreference='Stop'\n\
-             $imageDisk = Get-DiskImage -ImagePath {image} | Get-Disk\n\
-             if ($imageDisk.Number -ne {disk}) {{ throw 'Test disk changed' }}\n\
-             {formatter}\n\
-             $p = Get-DiskImage -ImagePath {image} | Get-Disk | Get-Partition | Where-Object {{ $_.PartitionNumber -eq {partition} }}\n\
-             $v = $p | Get-Volume\n\
-             if ($v.FileSystem -ne 'FAT32' -or $v.FileSystemLabel -ne 'OPENCORE' -or $v.DriveLetter -notmatch '^[A-Za-z]$') {{ throw 'Unexpected test volume' }}\n\
-             Write-Output ('TEST_DRIVE:' + $v.DriveLetter)"
+             $testDisk = Get-DiskImage -ImagePath {image} | Get-Disk\n\
+             if ($testDisk.Number -ne {disk} -or $testDisk.Size -ne 1GB -or $testDisk.IsBoot -or $testDisk.IsSystem) {{ throw 'Test disk changed' }}\n"
         );
-        let output = powershell(&check, timeout).await?.ensure_success("Checking FAT32 volume")?;
-        let format_result = parse_format_volume_result(&output.stdout);
-        if format_result != FormatVolumeResult::Ok {
-            return Err(app_lib::error::AppError::new("VHD_FORMAT", format!("{format_result:?}")));
+        let size = windows_partition_sizes(identity.size_bytes)[0];
+        let partitioner = windows_diskpart_ps(disk, &diskpart_flash_script(disk, size)?, Some(&identity));
+        let output = powershell(&format!("{image_guard}{partitioner}"), timeout).await?.ensure_success("Partitioning test VHD")?;
+        match parse_diskpart_result(&output.stdout) {
+            DiskpartResult::Finished { exit_code: 0, .. } => {}
+            other => return Err(AppError::new("VHD_PARTITION", format!("{other:?}"))),
         }
-        let drive = output.stdout.lines().find_map(|line| line.trim().strip_prefix("TEST_DRIVE:"))
-            .filter(|v| v.len() == 1 && v.as_bytes()[0].is_ascii_alphabetic())
-            .ok_or_else(|| app_lib::error::AppError::new("VHD_SETUP", "Missing test drive letter"))?;
-        let volume = PathBuf::from(format!("{drive}:\\"));
-        check_installer_volume(&dir.join("source"), &volume).await
+        let query = windows_partition_query_ps(disk);
+        let output = powershell(&format!("{image_guard}{query}"), timeout).await?.ensure_success("Finding new partition")?;
+        let partition = parse_partition_number(&output.stdout)
+            .ok_or_else(|| AppError::new("VHD_PARTITION", output.summary()))?;
+        let formatter = format_volume_ps(disk, partition, "OPENCORE", &identity)?;
+        let output = powershell(&format!("{image_guard}{formatter}"), timeout).await?.ensure_success("Formatting test VHD")?;
+        let formatted = parse_format_volume_result(&output.stdout);
+        if formatted != FormatVolumeResult::Ok {
+            return Err(AppError::new("VHD_FORMAT", format!("{formatted:?}")));
+        }
+        let query = windows_volume_query_ps(disk, partition);
+        let basic = app_lib::safety::disks::windows::BASIC_DATA_GPT_TYPE;
+        let check = format!(
+            "{image_guard}$data = @(Get-Partition -DiskNumber {disk} | Where-Object {{ $_.GptType -eq '{basic}' }})\n\
+             if ($data.Count -ne 1 -or $data[0].Size -ne {size}MB) {{ throw 'Unexpected test layout' }}\n\
+             $v = $data[0] | Get-Volume\n\
+             if ($v.FileSystem -ne 'FAT32' -or $v.FileSystemLabel -ne 'OPENCORE') {{ throw 'Unexpected test volume' }}\n\
+             {query}"
+        );
+        let output = powershell(&check, timeout).await?.ensure_success("Checking new FAT32 volume")?;
+        let root = parse_volume_root(&output.stdout).ok_or_else(|| AppError::new("VHD_MOUNT", output.summary()))?;
+        check_installer_volume(&dir.join("source"), Path::new(&root)).await
     }.await;
     let cleanup = format!("if ((Get-DiskImage -ImagePath {image} -ErrorAction SilentlyContinue).Attached) {{ Dismount-DiskImage -ImagePath {image} -ErrorAction Stop }}");
-    powershell(&cleanup, timeout)
-        .await
-        .unwrap()
-        .ensure_success("Unmounting test VHD")
-        .unwrap();
+    powershell(&cleanup, timeout).await.unwrap().ensure_success("Unmounting test VHD").unwrap();
     std::fs::remove_dir_all(dir).unwrap();
     result.unwrap();
 }

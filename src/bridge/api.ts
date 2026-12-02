@@ -68,6 +68,8 @@ export const api = {
   listUsbDevices: () => call<DiskInfo[]>('list_usb_devices'),
   getDiskInfo: (device: string) => call<DiskInfo>('get_disk_info', { device }),
   checkPrivileges: () => call<PrivilegeStatus>('check_privileges'),
+  installerMinimumDiskBytes: (efiPath: string, recovery: MacOsVersion | null) =>
+    call<number>('installer_minimum_disk_bytes', { efiPath, recovery }),
   flashPrepareConfirmation: (device: string, efiPath: string, recovery: MacOsVersion | null) =>
     call<FlashConfirmation>('flash_prepare_confirmation', { device, efiPath, recovery }),
   flashUsb: (device: string, efiPath: string, token: string, recovery: MacOsVersion | null) =>

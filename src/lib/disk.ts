@@ -1,17 +1,6 @@
 import type { DiskInfo } from '../bridge/types';
 import { toNum } from './num';
 
-/** A drive sold as "4 GB" reports a little under 4·10⁹ bytes. */
-export const MIN_BYTES_WITH_RECOVERY = 3_500_000_000;
-export const MIN_BYTES_EFI_ONLY = 256 * 1024 * 1024;
-const RECOVERY_HEADROOM = 300 * 1024 * 1024;
-
-export function minimumDiskBytes(includeRecovery: boolean, recoveryBytes: number | null): number {
-  if (!includeRecovery) return MIN_BYTES_EFI_ONLY;
-  const needed = recoveryBytes !== null && recoveryBytes > 0 ? recoveryBytes + RECOVERY_HEADROOM : 0;
-  return Math.max(MIN_BYTES_WITH_RECOVERY, needed);
-}
-
 export type DiskBlock =
   | { kind: 'system' }
   | { kind: 'backend'; reason: string }

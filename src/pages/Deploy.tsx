@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../bridge/api';
 import { Usb } from 'lucide-react';
 import { DiskList } from '../components/deploy/DiskList';
 import { FlashConfirmDialog } from '../components/deploy/FlashConfirmDialog';
@@ -11,9 +12,8 @@ import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
 import { PageHeader, StepActions } from '../components/ui/Section';
 import { useT } from '../i18n';
-import { diskBlock, minimumDiskBytes } from '../lib/disk';
+import { diskBlock } from '../lib/disk';
 import { macosLabel } from '../lib/macos';
-import { toNum } from '../lib/num';
 import { useBuild } from '../stores/build';
 import { useDeploy } from '../stores/deploy';
 import { useHardware } from '../stores/hardware';
@@ -30,6 +30,23 @@ export default function Deploy() {
   const goTo = useWizard((s) => s.goTo);
 
   const target = result?.target ?? null;
+  const recovery = d.includeRecovery ? target : null;
+  const info = d.recoveryInfoFor === target ? d.recoveryInfo : null;
+  const recoveryReady = !d.includeRecovery || (info?.available === true && info.verified && info.version === target);
+  const sizePath = !isDemo && recoveryReady ? result?.efiPath : null;
+  const [capacity, setCapacity] = useState<{ path: string; recovery: typeof recovery; bytes: number } | null>(null);
+  useEffect(() => {
+    if (!sizePath) return;
+    let current = true;
+    api.installerMinimumDiskBytes(sizePath, recovery).then((bytes) => {
+      if (current) setCapacity({ path: sizePath, recovery, bytes });
+    }).catch(() => {
+      // Preparing the confirmation repeats the check and reports the exact error.
+      if (current) setCapacity(null);
+    });
+    return () => { current = false; };
+  }, [sizePath, recovery]);
+  const minBytes = capacity && capacity.path === sizePath && capacity.recovery === recovery ? capacity.bytes : 0;
   const { loadPrivileges, refreshDisks, loadRecoveryInfo } = d;
   const needPrivileges = d.privileges === null && d.privilegesError === null;
   const needDisks = !d.disksLoaded && !d.disksLoading;
@@ -63,10 +80,6 @@ export default function Deploy() {
   }
 
   const efiPath = result.efiPath;
-  const recovery = d.includeRecovery ? target : null;
-  const info = d.recoveryInfoFor === target ? d.recoveryInfo : null;
-  const recoveryReady = !d.includeRecovery || (info?.available === true && info.verified && info.version === target);
-  const minBytes = minimumDiskBytes(d.includeRecovery, toNum(info?.sizeBytes));
   const disk = d.disks.find((x) => x.devicePath === d.selected) ?? null;
   const diskOk = disk !== null && diskBlock(disk, minBytes) === null;
   const canWrite = !isDemo && diskOk && recoveryReady && !busy;

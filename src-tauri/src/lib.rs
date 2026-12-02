@@ -68,6 +68,7 @@ pub fn run() {
             commands::disk::list_usb_devices,
             commands::disk::get_disk_info,
             commands::disk::check_privileges,
+            commands::disk::installer_minimum_disk_bytes,
             commands::disk::flash_prepare_confirmation,
             commands::disk::flash_usb,
             // Firmware
