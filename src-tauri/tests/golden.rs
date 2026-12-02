@@ -24,6 +24,8 @@
 
 #[path = "golden/config.rs"]
 mod config;
+#[path = "golden/full_build.rs"]
+mod full_build;
 #[path = "golden/invariants.rs"]
 mod invariants;
 #[path = "golden/ocvalidate.rs"]

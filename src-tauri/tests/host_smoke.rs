@@ -187,6 +187,8 @@ async fn network_efi_build_and_ocvalidate() {
         serde_json::from_str(include_str!("fixtures/profiles/raptor_i713700kf_rtx4070.json")).unwrap();
     let iris_xe: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/tiger_i71165g7_xps9310.json")).unwrap();
+    let vm: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/vm_kvm_ryzen5950x.json")).unwrap();
     let mut penryn: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/penryn_q9550_hd4670.json")).unwrap();
     penryn.gpus = haswell
@@ -197,6 +199,7 @@ async fn network_efi_build_and_ocvalidate() {
         .collect();
     for (name, profile, target) in [
         ("haswell-monterey", &haswell, MacOsVersion::Monterey),
+        ("kvm-picker", &vm, MacOsVersion::Sequoia),
         ("x58-monterey", &x58, MacOsVersion::Monterey),
         ("x58-ventura", &x58, MacOsVersion::Ventura),
         ("penryn-mojave", &penryn, MacOsVersion::Mojave),
@@ -207,11 +210,15 @@ async fn network_efi_build_and_ocvalidate() {
         ("rtx4070-sequoia", &rtx, MacOsVersion::Sequoia),
         ("irisxe-sequoia", &iris_xe, MacOsVersion::Sequoia),
     ] {
-        let options = BuildOptions {
+        let mut options = BuildOptions {
             usb_port_map: (name == "latitude-ventura-mapped").then(|| include_str!("fixtures/usb-port-map.plist").to_string()),
             target,
             ..BuildOptions::default()
         };
+        if name == "kvm-picker" {
+            options.picker = app_lib::domain::model::PickerStyle::Text;
+            options.picker_timeout = Some(0);
+        }
         let plan = planner::plan(profile, &options).unwrap();
         save(&format!("{name}-plan.json"), &plan);
         let result = build::run(&env, profile, &options, plan).await.unwrap();

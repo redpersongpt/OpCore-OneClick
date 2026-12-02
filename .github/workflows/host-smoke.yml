@@ -38,9 +38,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf dmidecode pciutils usbutils dosfstools fdisk gdisk parted
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf dmidecode pciutils usbutils dosfstools fdisk gdisk parted qemu-system-x86 ovmf mtools tesseract-ocr
       - name: Scan, build and validate
         run: cargo test --locked --test host_smoke -- --ignored --nocapture
+      - name: Boot the installer through OVMF
+        if: runner.os == 'Linux'
+        run: python3 tests/host_smoke/uefi-boot.py "$HOST_SMOKE_OUTPUT"
       - name: Upload scan and EFI
         if: always()
         uses: actions/upload-artifact@v6
@@ -52,3 +55,4 @@ jobs:
             src-tauri/target/host-smoke/acpi/
             src-tauri/target/host-smoke/firmware-tables/
             src-tauri/target/host-smoke/builds/
+            src-tauri/target/host-smoke/uefi/
