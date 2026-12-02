@@ -1207,8 +1207,12 @@ fn input_component(profile: &HardwareProfile) -> Option<Component> {
     match input.keyboard_bus {
         InputBus::Ps2 => notes.push("PS/2 keyboard: VoodooPS2Controller.".into()),
         InputBus::Usb => notes.push("USB keyboard: works natively.".into()),
-        InputBus::I2c | InputBus::Smbus => {
-            notes.push("I2C keyboard: VoodooI2C.".into());
+        InputBus::I2c => {
+            notes.push("I2C keyboard: VoodooI2C and VoodooI2CHID for HID over I2C.".into());
+            level = SupportLevel::Partial;
+        }
+        InputBus::Smbus => {
+            notes.push("SMBus keyboard: the EFI has no dedicated keyboard driver for this transport. Have a USB keyboard ready for installation.".into());
             level = SupportLevel::Partial;
         }
         InputBus::Unknown => {

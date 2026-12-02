@@ -222,3 +222,48 @@ fn recovery_network_matches_the_default_laptop_efi() {
         }
     }
 }
+
+#[test]
+fn i2c_keyboard_has_a_required_hid_driver_without_a_touchpad() {
+    use app_lib::domain::model::{InputBus, ProfileInput};
+
+    let mut p = fixture("kabyr_i58250u_s510ua");
+    p.input = ProfileInput {
+        keyboard_bus: InputBus::I2c,
+        ..Default::default()
+    };
+    let plan = build(&p, MacOsVersion::Ventura);
+    for bundle in ["VoodooI2C.kext", "VoodooI2CHID.kext"] {
+        assert!(plan.kexts.iter().any(|k| k.bundle == bundle && k.enabled && k.required), "{bundle}");
+    }
+    assert!(!plan.kexts.iter().any(|k| k.bundle == "VoodooPS2Controller.kext"));
+    assert!(plan.ssdts.iter().any(|s| s.file_name == "SSDT-GPI0.aml"));
+}
+
+#[test]
+fn i2c_keyboard_shares_input_drivers_with_other_devices() {
+    use app_lib::domain::model::{InputBus, TouchpadVendor};
+
+    let mut p = fixture("kabyr_i58250u_s510ua");
+    p.input.keyboard_bus = InputBus::I2c;
+    p.input.has_touchscreen = true;
+    for (bus, vendor) in [
+        (InputBus::Ps2, TouchpadVendor::Synaptics),
+        (InputBus::I2c, TouchpadVendor::Elan),
+        (InputBus::I2c, TouchpadVendor::Synaptics),
+        (InputBus::I2c, TouchpadVendor::Alps),
+    ] {
+        p.input.touchpad_bus = Some(bus);
+        p.input.touchpad_vendor = Some(vendor);
+        let plan = build(&p, MacOsVersion::Ventura);
+        for bundle in ["VoodooI2C.kext", "VoodooI2CHID.kext"] {
+            let found: Vec<_> = plan.kexts.iter().filter(|k| k.bundle == bundle && k.enabled).collect();
+            assert_eq!(found.len(), 1, "{vendor:?} {bundle}");
+            assert!(found[0].required);
+        }
+        let owners = plan.kexts.iter().filter(|k| k.enabled)
+            .flat_map(|k| &k.plugins).filter(|k| k.enabled && k.bundle == "VoodooInput.kext").count();
+        assert_eq!(owners, 1, "{vendor:?}");
+        assert_eq!(plan.kexts.iter().any(|k| k.bundle == "VoodooPS2Controller.kext"), bus == InputBus::Ps2);
+    }
+}

@@ -683,7 +683,8 @@ fn laptop_input(ctx: &PlanContext, have_tables: bool, s: &mut Selection) {
         "With the _OSI to XOSI rename, macOS answers the firmware's Windows checks so devices \
          gated on Windows (I2C trackpads, keys) are enabled.",
     );
-    let i2c = ctx.profile.input.touchpad_bus == Some(InputBus::I2c);
+    let i2c = ctx.profile.input.keyboard_bus == InputBus::I2c
+        || ctx.profile.input.touchpad_bus == Some(InputBus::I2c);
     if ctx.is_amd() {
         s.push(xosi);
         return;
@@ -707,13 +708,13 @@ fn laptop_input(ctx: &PlanContext, have_tables: bool, s: &mut Selection) {
                 SsdtKind::Gpi0,
                 false,
                 "Enables the GPIO controller in macOS so VoodooI2C can use GPIO interrupts for \
-                 the I2C trackpad.",
+                 the I2C input device.",
             ));
             if !have_tables {
                 s.notes.push(note(
                     NoteLevel::Info,
                     "SSDT-XOSI left out",
-                    "If the I2C trackpad is not detected after installing, its controller is \
+                    "If the I2C input device is not detected after installing, its controller is \
                      probably enabled for Windows only. Run the scan on this laptop with its \
                      ACPI tables dumped to get an SSDT-XOSI built for it.",
                 ));

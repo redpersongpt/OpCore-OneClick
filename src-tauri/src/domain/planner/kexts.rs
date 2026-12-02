@@ -2091,9 +2091,13 @@ fn input(ctx: &PlanContext, plan: &mut BuildPlan) {
         TouchpadDriver::None
     };
     let ps2_touchpad = matches!(touchpad, TouchpadDriver::Ps2 | TouchpadDriver::RmiSmbus | TouchpadDriver::ElanSmbus);
-    // Dortania ktext: most laptop keyboards are PS/2, so laptops always get
-    // VoodooPS2 unless the keyboard is known to be USB.
-    let ps2 = ps2_touchpad || inp.keyboard_bus == InputBus::Ps2 || (ctx.is_laptop && inp.keyboard_bus != InputBus::Usb);
+    let i2c_keyboard = inp.keyboard_bus == InputBus::I2c;
+    let ps2 = ps2_touchpad || inp.keyboard_bus == InputBus::Ps2
+        || (ctx.is_laptop && inp.keyboard_bus == InputBus::Unknown);
+    if inp.keyboard_bus == InputBus::Smbus {
+        note(plan, NoteLevel::Warning, "input", "Check the built-in keyboard",
+            "The keyboard was reported on SMBus. Use a USB keyboard during installation and check the keyboard transport in the hardware editor.");
+    }
     // Only one VoodooInput may load; the touchpad driver's own copy wins.
     let other_voodooinput = matches!(
         touchpad,
@@ -2173,31 +2177,19 @@ fn input(ctx: &PlanContext, plan: &mut BuildPlan) {
         }
         TouchpadDriver::Ps2 | TouchpadDriver::None => {}
     }
-    // Dortania ktext.md: VoodooI2CHID also drives I2C/USB touchscreens.
-    // The I2C HID and Alps touchpad stacks already carry a VoodooI2CHID;
-    // a separate touchscreen can also coexist with an RMI touchpad.
-    if inp.has_touchscreen
-        && matches!(
-            touchpad,
-            TouchpadDriver::Ps2
-                | TouchpadDriver::RmiI2c
-                | TouchpadDriver::RmiSmbus
-                | TouchpadDriver::ElanSmbus
-                | TouchpadDriver::None
-        )
-    {
+    // A keyboard or touchscreen can share the HID satellite of an I2C
+    // touchpad. AlpsHID supplies its own copy of the same bundle.
+    let hid_present = plan.kexts.iter().any(|k| k.enabled && k.bundle == "VoodooI2CHID.kext");
+    if (i2c_keyboard || inp.has_touchscreen) && !hid_present {
         let input_taken = plan.kexts.iter().any(|k| {
             k.enabled && k.plugins.iter().any(|p| p.enabled && p.bundle.eq_ignore_ascii_case("VoodooInput.kext"))
         });
-        push(plan, voodoo_i2c(!input_taken, "touchscreen").optional());
+        let device = if i2c_keyboard { "keyboard" } else { "touchscreen" };
+        push(plan, voodoo_i2c(!input_taken, device).required_if(i2c_keyboard));
         push(
             plan,
-            kext(
-                "VoodooI2C",
-                "VoodooI2CHID.kext",
-                "Touchscreen (HID over I2C/USB) driver.",
-            )
-            .optional(),
+            kext("VoodooI2C", "VoodooI2CHID.kext", format!("HID driver for the {device}."))
+                .required_if(i2c_keyboard),
         );
         input_gpio_note(ctx, plan);
     }
