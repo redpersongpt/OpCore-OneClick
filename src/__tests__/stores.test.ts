@@ -192,6 +192,38 @@ describe('stores', () => {
       expect(toBuildOptions(useBuild.getState().draft, '14', null).usbPortMap).toBeUndefined();
     });
 
+    it('starts a new imported PC with its own identity and hardware options', async () => {
+      const pc = { ...profile(), source: 'imported' };
+      resume({ currentStep: 'build', profile: pc, target: '15', identity: buildResult().identity, efiPath: '/old', timestamp: null });
+      setOptions({ smbiosOverride: 'iMac19,1', extraBootArgs: 'agdpmod=pikera', prepareAudioPatch: true, useLatestReleases: true });
+      useDeploy.setState({ selected: '/dev/sdb', includeRecovery: false });
+      api.importProfile.mockResolvedValue(pc);
+      await importProfile('/second-pc.json');
+      const build = useBuild.getState();
+      expect(build.identity).toBeNull();
+      expect(build.previousEfiPath).toBeNull();
+      expect(useDeploy.getState()).toMatchObject({ selected: null, includeRecovery: true });
+      expect(build.draft).toMatchObject({ extraBootArgs: null, smbiosOverride: null, prepareAudioPatch: false, useLatestReleases: true });
+      expect(persistedSnapshot()).toMatchObject({ identity: null, efiPath: null });
+      setOptions({ useLatestReleases: false });
+    });
+
+    it('keeps the serials and USB map on a rescan of the same board', async () => {
+      const pc = { ...profile(), source: 'scan' };
+      resume({ currentStep: 'build', profile: pc, target: '15', identity: buildResult().identity, efiPath: '/old', timestamp: null });
+      const usbMap = { plist: '<plist/>', controllers: 1, ports: 8 };
+      setOptions({ usbMap });
+      api.scanHardware.mockResolvedValue({ profile: { ...pc, ramGb: pc.ramGb + 8 }, detected: { warnings: [] } });
+      expect(await runScan()).toBe(true);
+      expect(useBuild.getState().identity).toEqual(buildResult().identity);
+      expect(useBuild.getState().draft.usbMap).toBe(usbMap);
+      expect(useCompat.getState().report).toBeNull();
+      api.scanHardware.mockResolvedValue({ profile: { ...pc, motherboardModel: 'Replacement board' }, detected: { warnings: [] } });
+      expect(await runScan()).toBe(true);
+      expect(useBuild.getState().identity).toBeNull();
+      expect(useBuild.getState().draft.usbMap).toBeNull();
+    });
+
     it('toggling identity reuse keeps the current EFI', () => {
       completeThroughReview();
       setOptions({ keepIdentity: false });

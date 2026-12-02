@@ -30,13 +30,13 @@ export function invalidate(scope: InvalidationScope, from?: Step): void {
   const wizard = useWizard.getState();
   switch (scope) {
     case 'source':
-      useBuild.getState().setDraft({ usbMap: null });
+      useBuild.getState().clear();
       wizard.invalidateFrom(from ?? 'hardware');
       useCompat.getState().clear();
       useFirmware.getState().clearSettings();
       // Ticks on the BIOS checklist were made for the previous machine.
       useFirmware.setState({ checked: {} });
-      dropBuild();
+      useDeploy.getState().clear();
       break;
     case 'profile':
       wizard.invalidateFrom(from ?? 'compatibility');
@@ -68,10 +68,15 @@ export async function runScan(): Promise<boolean> {
   const before = useHardware.getState().profile;
   const ok = await useHardware.getState().scan();
   if (ok) {
-    const { profile, detected } = useHardware.getState();
+    const { profile } = useHardware.getState();
     if (profile && profileKey(profile) !== profileKey(before)) {
-      useHardware.getState().setProfile(profile, detected, false);
-      invalidate('source');
+      const sameBoard = before?.source === 'scan' && profile.source === 'scan'
+        && (profile.motherboardModel.trim() !== '' || Boolean(profile.systemModel?.trim()))
+        && before.motherboardVendor === profile.motherboardVendor
+        && before.motherboardModel === profile.motherboardModel
+        && before.systemModel === profile.systemModel;
+      if (sameBoard) invalidate('profile', 'hardware');
+      else invalidate('source');
     }
   }
   return ok;

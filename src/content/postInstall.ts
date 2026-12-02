@@ -1,4 +1,4 @@
-import type { BuildPlan } from '../bridge/types';
+import type { BuildPlan, BuildResult } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
 
 export interface GuideStep {
@@ -17,6 +17,24 @@ export interface GuideContext {
   intelWifi: boolean;
   /** The profile has an onboard (analog) audio codec. */
   analogAudio: boolean;
+}
+
+export function buildGuideContext(result: BuildResult | null): GuideContext {
+  const installed = (name: string) => result?.kexts.some((k) =>
+    k.name === name && k.enabled && k.status !== 'skipped' && k.status !== 'failed',
+  ) ?? false;
+  // The planner sets CSR_ALLOW_UNAUTHENTICATED_ROOT when preparing a sealed-volume patch.
+  const patchedVolume = ((result?.plan.csrActiveConfig ?? 0) & 0x800) !== 0;
+  return {
+    externalGraphics: result?.plan.externalGraphics,
+    hasUsbMap: installed('UTBMap.kext'),
+    needsRootPatch: patchedVolume,
+    tahoe: result?.target === '26',
+    intelWifi: installed('itlwm.kext'),
+    analogAudio: installed('AppleALC.kext') || Boolean(result?.plan.postInstall.some(
+      (step) => step.component === 'audio' || step.component === 'voodoohda',
+    )),
+  };
 }
 
 const EN: GuideStep[] = [

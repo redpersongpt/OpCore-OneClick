@@ -1,18 +1,15 @@
 import { CheckCircle2, ExternalLink, LifeBuoy, RotateCcw } from 'lucide-react';
-import { guideFor, POST_INSTALL } from '../content/postInstall';
+import { buildGuideContext, guideFor, POST_INSTALL } from '../content/postInstall';
 import { NotesList } from '../components/feedback/NotesList';
 import { BuildExports } from '../components/review/ExportEfiButton';
 import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
 import { Section } from '../components/ui/Section';
 import { useI18n } from '../i18n';
-import { findOption } from '../lib/compat';
 import { openExternal } from '../lib/external';
 import { macosLabel } from '../lib/macos';
-import { hasIntelWifi } from '../lib/profile';
 import { useApp } from '../stores/app';
 import { useBuild } from '../stores/build';
-import { useCompat } from '../stores/compat';
 import { useDeploy } from '../stores/deploy';
 import { startOver } from '../stores/flow';
 import { useHardware } from '../stores/hardware';
@@ -20,22 +17,12 @@ import { useHardware } from '../stores/hardware';
 export default function Complete() {
   const { t, lang } = useI18n();
   const result = useBuild((s) => s.result);
-  const report = useCompat((s) => s.report);
-  const profile = useHardware((s) => s.profile);
   const isDemo = useHardware((s) => s.isDemo);
   const flashed = useDeploy((s) => s.flashed);
   const openTroubleshoot = useApp((s) => s.openTroubleshoot);
 
   const target = result?.target ?? null;
-  const option = findOption(report, target);
-  const steps = guideFor(POST_INSTALL[lang], {
-    externalGraphics: result?.plan.externalGraphics,
-    hasUsbMap: result?.plan.kexts.some((k) => k.enabled && k.bundle === 'UTBMap.kext'),
-    needsRootPatch: option?.needsRootPatch ?? false,
-    tahoe: target === '26',
-    intelWifi: hasIntelWifi(profile),
-    analogAudio: profile?.audio != null,
-  });
+  const steps = guideFor(POST_INSTALL[lang], buildGuideContext(result));
 
   return (
     <div className="space-y-5">

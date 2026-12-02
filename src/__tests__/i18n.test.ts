@@ -9,7 +9,9 @@ import {
   TOUCHPAD_VENDORS,
   VM_KINDS,
 } from '../components/hardware/options';
-import { guideFor, POST_INSTALL } from '../content/postInstall';
+import { buildResult } from './fixtures';
+import type { KextResult } from '../bridge/types';
+import { buildGuideContext, guideFor, POST_INSTALL } from '../content/postInstall';
 import { TROUBLE_CATEGORIES, TROUBLESHOOTING } from '../content/troubleshoot';
 import { DICTIONARIES, interpolate, translate } from '../i18n';
 import { en } from '../i18n/en';
@@ -28,6 +30,28 @@ function sourceFiles(dir: string): string[] {
     return /\.tsx?$/.test(name) ? [path] : [];
   });
 }
+
+describe('guide for the finished EFI', () => {
+  it('only recommends HeliPort and skips USB mapping for enabled bundles actually installed', () => {
+    const result = buildResult('15');
+    const kext = (name: string, status: KextResult['status'], enabled = true): KextResult =>
+      ({ name, catalogId: name, status, enabled, version: null, error: null, reason: '' });
+    result.kexts = [kext('AirportItlwm.kext', 'cached'), kext('UTBMap.kext', 'skipped'), kext('itlwm.kext', 'downloaded', false)];
+    expect(buildGuideContext(result)).toMatchObject({ intelWifi: false, hasUsbMap: false });
+    result.kexts = [kext('itlwm.kext', 'downloaded'), kext('UTBMap.kext', 'generated')];
+    expect(buildGuideContext(result)).toMatchObject({ intelWifi: true, hasUsbMap: true });
+  });
+
+  it('distinguishes an optional Tahoe audio repair from a prepared system-volume patch', () => {
+    const result = buildResult('26');
+    result.plan.postInstall = [{ component: 'audio', title: 'Onboard audio', detail: '', level: 'info' }];
+    expect(buildGuideContext(result)).toMatchObject({ tahoe: true, analogAudio: true, needsRootPatch: false });
+    result.plan.csrActiveConfig = 3;
+    expect(buildGuideContext(result).needsRootPatch).toBe(false);
+    result.plan.csrActiveConfig = 0x803;
+    expect(buildGuideContext(result).needsRootPatch).toBe(true);
+  });
+});
 
 describe('i18n dictionaries', () => {
   it('every key exists in both languages', () => {
