@@ -70,9 +70,16 @@ macro_rules! gh_release {
     };
 }
 
+const RADEONIZED: Pin = Pin {
+    version: "0.1.1",
+    url: gh_release!("FranciumOS-org/Radeonized", "v0.1.1", "Radeonized-0.1.1.zip"),
+    sha256: "48207e0494cb88730f7ef0cf4c73afb6e2305edc9d432f6ae9be45b885efec06",
+};
+
 pub fn graphics_packages(driver: super::gpu_db::ExternalDriver) -> &'static [Pin] {
     use super::gpu_db::ExternalDriver;
     match driver {
+        ExternalDriver::Radeonized => &[RADEONIZED],
         ExternalDriver::NvidiaMetal => &[Pin {
             version: "3.1",
             url: gh_release!("nullmoth/nvidia-macos-driver", "v3.1", "nullmoth-nvidia-3.1.tar.gz"),
@@ -904,6 +911,15 @@ static CATALOG: &[KextCatalogEntry] = &[
         latest_asset_regex: r"^AirportItlwm_v[0-9][0-9.]*_stable_Ventura\.kext\.zip$",
         bundles: &["AirportItlwm.kext"],
         description: "Native Intel Wi-Fi for macOS 13 (Darwin 22); also the build used on 15/26 with the legacy wireless stack.",
+    },
+    KextCatalogEntry {
+        id: "Radeonized",
+        repo: "FranciumOS-org/Radeonized",
+        pin: RADEONIZED,
+        archive: ArchiveKind::Zip,
+        latest_asset_regex: "",
+        bundles: &["RembrandtGPU.kext"],
+        description: "Rembrandt APU graphics plugin for the internal EFI after installation.",
     },
     KextCatalogEntry {
         id: "AirportMtkWlan-Sequoia",

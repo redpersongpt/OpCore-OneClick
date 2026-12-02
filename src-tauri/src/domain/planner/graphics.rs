@@ -1349,6 +1349,14 @@ fn push_display_notes(
     if p.usability == Usability::AfterInstall {
         if let Some(driver) = gpu_db::external_driver(p.gpu, ctx.target) {
             plan.external_graphics = Some(driver);
+            if driver == gpu_db::ExternalDriver::Radeonized {
+                let mut plugin = selection("Radeonized", "RembrandtGPU.kext", true,
+                    "Enable in the internal EFI after installing the matching framebuffer.".into());
+                plugin.enabled = false;
+                plugin.min_kernel = Some(ctx.target.min_kernel());
+                plugin.max_kernel = Some(if ctx.target == MacOsVersion::Tahoe { "25.99.99" } else { "24.99.99" }.into());
+                plan.kexts.push(plugin);
+            }
             plan.notes.push(note(NoteLevel::Warning, format!("Installer display: {label}"), driver.requirements(ctx.target)));
             let (title, detail) = driver.install_step();
             plan.post_install.push(note(NoteLevel::Warning, title, detail));

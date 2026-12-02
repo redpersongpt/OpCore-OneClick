@@ -189,6 +189,8 @@ async fn network_efi_build_and_ocvalidate() {
         serde_json::from_str(include_str!("fixtures/profiles/arrow_ultra9_285k_rx6800xt.json")).unwrap();
     let rtx: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/raptor_i713700kf_rtx4070.json")).unwrap();
+    let zenbook: HardwareProfile =
+        serde_json::from_str(include_str!("fixtures/profiles/ryzen_6800u_zenbook.json")).unwrap();
     let iris_xe: HardwareProfile =
         serde_json::from_str(include_str!("fixtures/profiles/tiger_i71165g7_xps9310.json")).unwrap();
     let vm: HardwareProfile =
@@ -216,6 +218,7 @@ async fn network_efi_build_and_ocvalidate() {
         ("optimus-ventura", &optimus, MacOsVersion::Ventura),
         ("rtx4070-sequoia", &rtx, MacOsVersion::Sequoia),
         ("irisxe-sequoia", &iris_xe, MacOsVersion::Sequoia),
+        ("rembrandt-tahoe", &zenbook, MacOsVersion::Tahoe),
     ] {
         let mut options = BuildOptions {
             usb_port_map: (name == "latitude-ventura-mapped").then(|| include_str!("fixtures/usb-port-map.plist").to_string()),
@@ -282,6 +285,17 @@ async fn network_efi_build_and_ocvalidate() {
             let position = |bundle| enabled.iter().position(|e| e["BundlePath"].as_string() == Some(bundle)).unwrap();
             assert!(position("USBToolBox.kext") < position("UTBMap.kext"));
             assert_eq!(enabled[position("UTBMap.kext")]["ExecutablePath"].as_string(), Some(""));
+        }
+        if name == "rembrandt-tahoe" {
+            let kexts = Path::new(&result.efi_path).join("EFI/OC/Kexts");
+            assert!(kexts.join("RembrandtGPU.kext/Contents/MacOS/RembrandtGPU").is_file());
+            assert!(!kexts.join("RBAMDFramebuffer.kext").exists());
+            let config = plist::Value::from_file(&result.config_plist_path).unwrap();
+            let add = config.as_dictionary().unwrap()["Kernel"].as_dictionary().unwrap()["Add"].as_array().unwrap();
+            let entry = add.iter().filter_map(|v| v.as_dictionary())
+                .find(|k| k["BundlePath"].as_string() == Some("RembrandtGPU.kext")).unwrap();
+            assert_eq!(entry["Enabled"].as_boolean(), Some(false));
+            assert_eq!(entry["MinKernel"].as_string(), Some("25.0.0"));
         }
         if matches!(name, "rtx4070-sequoia" | "irisxe-sequoia") {
             let efi = Path::new(&result.efi_path).join("EFI/OC");

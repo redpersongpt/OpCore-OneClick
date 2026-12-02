@@ -72,3 +72,21 @@ fn modern_driver_id_does_not_override_laptop_routing() {
     profile.gpus[1].disabled = true;
     assert_eq!(planner::plan(&profile, &options).unwrap().external_graphics, Some(ExternalDriver::NvidiaMetal));
 }
+
+#[test]
+fn rembrandt_uses_the_firmware_display_until_the_framebuffer_is_installed() {
+    use app_lib::domain::gpu_db::ExternalDriver;
+    let mut profile: HardwareProfile = serde_json::from_str(include_str!("fixtures/profiles/ryzen_6800u_zenbook.json")).unwrap();
+    for target in [MacOsVersion::Sequoia, MacOsVersion::Tahoe] {
+        let plan = planner::plan(&profile, &BuildOptions { target, ..Default::default() }).unwrap();
+        assert_eq!(plan.external_graphics, Some(ExternalDriver::Radeonized));
+        let plugin = plan.kexts.iter().find(|k| k.bundle == "RembrandtGPU.kext").unwrap();
+        assert!(!plugin.enabled && plugin.required);
+        assert!(!plan.kexts.iter().any(|k| k.bundle == "WhateverGreen.kext" || k.bundle == "RBAMDFramebuffer.kext"));
+    }
+    assert!(planner::plan(&profile, &BuildOptions { target: MacOsVersion::Sonoma, ..Default::default() }).is_err());
+    for device in ["164d", "15bf", "150e"] {
+        profile.gpus[0].device_id = Some(device.into());
+        assert!(planner::plan(&profile, &BuildOptions { target: MacOsVersion::Tahoe, ..Default::default() }).is_err());
+    }
+}

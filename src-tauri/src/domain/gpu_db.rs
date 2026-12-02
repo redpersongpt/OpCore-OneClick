@@ -651,8 +651,7 @@ fn family_support(family: GpuFamily) -> GpuSupport {
         }
         AmdApuRdna => unsupported(
             family,
-            "RDNA 2/3 APU graphics (Rembrandt, Raphael, Phoenix, Strix and newer) have no macOS driver; desktops \
-             need a supported dGPU.",
+            "Apple ships no driver for these RDNA APU graphics. Rembrandt 1002:1681 has an experimental driver for Sequoia and Tahoe.",
         ),
         AmdApuLegacy => unsupported(
             family,

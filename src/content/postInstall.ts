@@ -2,7 +2,7 @@ import type { BuildPlan, BuildResult } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
 
 export interface GuideStep {
-  id: 'boot' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
+  id: 'boot' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
   title: string;
   body: string;
   steps: string[];
@@ -111,6 +111,17 @@ const EN: GuideStep[] = [
       'Follow the driver’s macOS installation steps, restart and check Metal under Graphics/Displays in System Information.',
     ],
     link: 'https://github.com/nullmoth/nvidia-macos-driver',
+  },
+  {
+    id: 'rembrandt',
+    title: 'Set up Radeon 660M or 680M graphics',
+    body: 'The installer uses the firmware display. The prepared RembrandtGPU entry is disabled until the matching framebuffer is installed.',
+    steps: [
+      'Keep the USB as a fallback. Select the integrated GPU for the internal panel in firmware.',
+      'Export the graphics package. Follow README-INSTALL.md for RBAMDFramebuffer in /Library/Extensions and the auxiliary kernel collection.',
+      'Enable RembrandtGPU after Lilu in your internal EFI. After restarting, check Metal, panel brightness and wake.',
+    ],
+    link: 'https://github.com/FranciumOS-org/Radeonized/releases/tag/v0.1.1',
   },
   {
     id: 'intel-xe',
@@ -239,6 +250,17 @@ const TR: GuideStep[] = [
     link: 'https://github.com/nullmoth/nvidia-macos-driver',
   },
   {
+    id: 'rembrandt',
+    title: 'Radeon 660M veya 680M ekran sürücüsünü kurun',
+    body: 'Kurulum ekranını UEFI sağlar. Hazırlanan RembrandtGPU girdisi, eşleşen framebuffer kurulana kadar kapalı kalır.',
+    steps: [
+      'USB belleği yedek olarak saklayın. BIOS’ta dahili ekranı entegre GPU’ya bağlayan modu seçin.',
+      'Grafik paketini dışa aktarın. RBAMDFramebuffer bileşenini /Library/Extensions içine kurmak ve yardımcı çekirdek koleksiyonunu yenilemek için README-INSTALL.md adımlarını izleyin.',
+      'Dahili EFI’de Lilu’dan sonra RembrandtGPU girdisini açın. Yeniden başlatınca Metal, ekran parlaklığı ve uykudan uyanmayı kontrol edin.',
+    ],
+    link: 'https://github.com/FranciumOS-org/Radeonized/releases/tag/v0.1.1',
+  },
+  {
     id: 'intel-xe',
     title: 'Intel Xe grafik sürücüsünü kur',
     body: 'Xe-LP sürücüsü ve grafik paketi, kurulu macOS derlemesiyle eşleşmelidir.',
@@ -297,6 +319,7 @@ export const POST_INSTALL: Localized<GuideStep[]> = { en: EN, tr: TR };
 export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideStep[] {
   return steps.filter((s) => {
     if (s.id === 'nvidia-metal') return ctx.externalGraphics === 'nvidia_metal';
+    if (s.id === 'rembrandt') return ctx.externalGraphics === 'radeonized';
     if (s.id === 'intel-xe') return ctx.externalGraphics === 'whatever_xe';
     if (s.id === 'usb-map') return !ctx.hasUsbMap;
     if (s.id === 'root-patch') return ctx.needsRootPatch;

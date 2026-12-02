@@ -139,7 +139,7 @@ mod tests {
     async fn network_graphics_packages() {
         let root = TempDir::new("graphics-network");
         let dl = Downloader::new(root.path().join("cache")).unwrap();
-        for driver in [ExternalDriver::NvidiaMetal, ExternalDriver::WhateverXe] {
+        for driver in [ExternalDriver::NvidiaMetal, ExternalDriver::WhateverXe, ExternalDriver::Radeonized] {
             let pins = graphics_packages(driver);
             let dir = stage(root.path(), pins, &dl, &CancellationToken::new(), |_, _| {})
                 .await

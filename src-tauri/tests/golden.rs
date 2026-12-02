@@ -111,7 +111,6 @@ const MUST_NOT_BUILD: &[&str] = &[
     "apple_m2pro_macmini",
     "celeron_n4000_14cf",
     "meteor_ultra7_155h_ux3405",
-    "ryzen_6800u_zenbook",
 ];
 
 /// Failures owned by other parts of the code base (planner stages, knowledge

@@ -158,7 +158,7 @@ describe('i18n dictionaries', () => {
     const ids = (ctx: typeof base) => guideFor(POST_INSTALL.en, ctx).map((s) => s.id);
     expect(ids(base)).toEqual(['boot', 'copy-efi', 'usb-map', 'iservices', 'backup']);
     expect(ids({ ...base, hasUsbMap: true })).not.toContain('usb-map');
-    for (const [driver, guide] of [['nvidia_metal', 'nvidia-metal'], ['whatever_xe', 'intel-xe']] as const) {
+    for (const [driver, guide] of [['nvidia_metal', 'nvidia-metal'], ['whatever_xe', 'intel-xe'], ['radeonized', 'rembrandt']] as const) {
       const steps = guideFor(POST_INSTALL.en, { ...base, externalGraphics: driver });
       expect(steps.find((s) => s.id === guide)?.link).toMatch(/^https:\/\/github\.com\//);
       expect(steps.some((s) => s.id === 'root-patch')).toBe(false);

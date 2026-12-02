@@ -7,6 +7,7 @@ use super::parse_hex16;
 #[serde(rename_all = "snake_case")]
 pub enum ExternalDriver {
     NvidiaMetal,
+    Radeonized,
     WhateverXe,
 }
 
@@ -14,6 +15,7 @@ impl ExternalDriver {
     pub fn requirements(self, target: MacOsVersion) -> &'static str {
         match self {
             Self::NvidiaMetal => "The NVIDIA Metal driver requires macOS 15.5 or newer on Sequoia, or macOS 26. The installer uses the firmware framebuffer. Connect the monitor to this card, enable Above 4G Decoding and use UEFI with CSM off. Hardware validation varies by card and display wiring.",
+            Self::Radeonized => "The Rembrandt driver targets Sequoia and Tahoe. Its reference laptop ran Tahoe 26.7 with the internal display connected to the iGPU in firmware Eco mode. Recovery uses the firmware framebuffer. The driver needs the machine’s own VFCT video BIOS. External USB-C display output is unverified on this configuration.",
             Self::WhateverXe => match target {
                 MacOsVersion::BigSur => "WhateverXe requires Big Sur 11.7.11.",
                 MacOsVersion::Monterey => "WhateverXe requires Monterey 12.7.6.",
@@ -30,6 +32,8 @@ impl ExternalDriver {
         match self {
             Self::NvidiaMetal => ("Install the NVIDIA Metal driver in macOS",
                 "Keep the installer EFI as a recovery copy. After reaching the desktop, follow the NullMoth NVIDIA Metal driver instructions for your exact card and macOS build. Its kernel extensions and Metal bundle belong on the macOS volume. Check Metal support in System Information after restarting."),
+            Self::Radeonized => ("Finish Radeon 660M or 680M graphics setup",
+                "Keep the installer USB as a fallback. On the installed system, use the matching RBAMDFramebuffer from the exported Radeonized package and follow its auxiliary kernel collection and security requirements. Then enable the prepared RembrandtGPU entry after Lilu in the internal EFI. Check panel brightness and Metal after restarting."),
             Self::WhateverXe => ("Finish Intel Xe graphics setup",
                 "The installer boots on the firmware framebuffer. Keep that EFI as a recovery copy. Set up the matching WhateverXe extension and WhateverXe Graphics package for the installed macOS build. Check the panel, external display ports, brightness and Metal after restarting."),
         }
@@ -84,6 +88,9 @@ pub fn external_driver(gpu: &ProfileGpu, target: MacOsVersion) -> Option<Externa
         (0x10DE, GpuVendor::Nvidia, GpuFamily::NvidiaModern)
             if !gpu.is_igpu && target >= MacOsVersion::Sequoia && NVIDIA_DISPLAY_IDS.binary_search(&device).is_ok() =>
             Some(ExternalDriver::NvidiaMetal),
+        (0x1002, GpuVendor::Amd, GpuFamily::AmdApuRdna)
+            if gpu.is_igpu && device == 0x1681 && matches!(target, MacOsVersion::Sequoia | MacOsVersion::Tahoe) =>
+            Some(ExternalDriver::Radeonized),
         (0x8086, GpuVendor::Intel, GpuFamily::IntelXe | GpuFamily::IntelLowPower)
             if gpu.is_igpu && target >= MacOsVersion::BigSur && xe_display_id(device) => Some(ExternalDriver::WhateverXe),
         _ => None,

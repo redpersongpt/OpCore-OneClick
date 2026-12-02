@@ -62,4 +62,4 @@ platformInfo: { [key in string]: PlistScalar }, drivers: Array<DriverPlan>, uefi
 /**
  * Steps the user must do after installing (USB map, root patches, ...).
  */
-postInstall: Array<PlanNote>, externalGraphics?: "nvidia_metal" | "whatever_xe" | null, };
+postInstall: Array<PlanNote>, externalGraphics?: "nvidia_metal" | "radeonized" | "whatever_xe" | null, };
